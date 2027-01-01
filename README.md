@@ -101,6 +101,10 @@ garm test --session x --host git.olrik.dk --remote-user git --key agent-forgejo
 
 Docker: see `Dockerfile` and `compose.yaml`. macOS: `deploy/dev.olrik.garm.plist`.
 
+Releases: pushing a `vX.Y.Z` tag runs GoReleaser in GitHub Actions. It publishes Linux and
+macOS binaries (amd64 and arm64) on the GitHub release and a multi-arch image at
+`ghcr.io/davidolrik/garm`. `mise run snapshot` builds the same binaries locally.
+
 ## Daily use
 
 ```sh

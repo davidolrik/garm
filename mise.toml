@@ -1,9 +1,18 @@
 [tools]
 go = "1.27.5"
+goreleaser = "latest"
 
 [tasks.build]
 description = "Build the static garm binary"
 run = "CGO_ENABLED=0 go build -o garm ./cmd/garm"
+
+[tasks.snapshot]
+description = "Build release binaries locally with GoReleaser, without publishing"
+run = "goreleaser build --snapshot --clean"
+
+[tasks.publish]
+description = "Push commits and tags to GitHub, a vX.Y.Z tag starts a release"
+run = ["git push", "git push --tags"]
 
 [tasks.install-user]
 description = "Install Garm in ~/.local/bin for the current user"

@@ -1,0 +1,16 @@
+# Release image: GoReleaser supplies the prebuilt garm binaries, one directory per platform.
+# For a build from source, use the Dockerfile next to this file.
+FROM --platform=$BUILDPLATFORM busybox:musl AS dirs
+# The volumes must belong to the non-root user the image runs as.
+RUN mkdir -p /out/etc/garm /out/var/lib/garm /out/run/garm && chmod 0700 /out/var/lib/garm
+
+FROM gcr.io/distroless/static-debian12:nonroot
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/garm /usr/local/bin/garm
+COPY --from=dirs --chown=65532:65532 /out/ /
+ENV GARM_WEB_LISTEN=:8443
+EXPOSE 8443 2222
+VOLUME ["/etc/garm", "/var/lib/garm", "/run/garm"]
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/garm"]
+CMD ["serve"]
