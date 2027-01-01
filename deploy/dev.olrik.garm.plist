@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS: install to /Library/LaunchDaemons/, after creating the _garm
+     user and the directories below, owned by _garm (state 0700). -->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.olrik.garm</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/usr/local/bin/garm</string>
+    <string>serve</string>
+    <string>--config</string>
+    <string>/usr/local/etc/garm/garm.toml</string>
+  </array>
+  <key>UserName</key><string>_garm</string>
+  <key>GroupName</key><string>_garm</string>
+  <key>Umask</key><integer>63</integer>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>/usr/local/var/log/garm.log</string>
+</dict>
+</plist>

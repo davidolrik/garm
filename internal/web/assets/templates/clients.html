@@ -1,0 +1,43 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<h1>Registered clients</h1>
+<p class="muted">Register a dedicated public key for each machine. The key identifies both the client and the session owner.</p>
+{{if .SSHAddress}}
+<article class="card">
+  <h2>Garm SSH server</h2>
+  <div class="meta">Listening on {{.SSHAddress}}. Verify this host fingerprint on first connection.</div>
+  <div class="mono fingerprint">{{.SSHKey}}</div>
+  <button class="btn" data-action="client-copy">Copy fingerprint</button>
+</article>
+{{else}}<p class="meta">Remote connections are off. Set <code>ssh.listen</code> in garm.toml and restart the daemon to enable them.</p>{{end}}
+<form class="card" id="client-form" method="post" data-port="{{.SSHPort}}" data-pin="{{.SSHKey}}">
+  <h2>Register a client</h2>
+  <label class="field">Session owner<select name="owner">{{range .Users}}<option value="{{.Name}}" {{if eq .Name $.Owner}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
+  <label class="field">Client name<input name="clientName" required maxlength="64" placeholder="marklar" autocapitalize="none" spellcheck="false"></label>
+  <label class="field">OpenSSH public key<textarea name="publicKey" required rows="3" placeholder="ssh-ed25519 AAAA…" autocapitalize="none" spellcheck="false"></textarea></label>
+  <p class="meta">Paste the .pub file only. Rules that reference this client name will apply immediately.</p>
+  <button class="btn primary" data-action="client-add">Register with passkey</button>
+</form>
+<div id="client-list">
+{{range .Clients}}
+<article class="card" data-owner="{{.Owner}}" data-name="{{.Name}}" data-fp="{{.Fingerprint}}">
+  <div class="row"><strong class="title">{{.Name}}</strong><span class="tag">{{.Owner}}</span></div>
+  <div class="mono fingerprint">{{.Fingerprint}}</div>
+  <div class="row gap">
+    {{if $.SSHAddress}}<button class="btn" data-action="client-connect">Connect command</button>{{end}}
+    <button class="btn deny" data-action="client-remove">Remove</button>
+  </div>
+</article>
+{{else}}<p class="muted">No clients registered yet.</p>{{end}}
+</div>
+<dialog id="client-connect" aria-labelledby="client-connect-title">
+  <h2 id="client-connect-title">Connect <span id="client-connect-name"></span></h2>
+  <p>Run this on the client. It pins this server's host key and uses <code>~/.ssh/garm-client</code> unless you pass <code>--client-key</code>. Replace the session name and command as needed.</p>
+  <textarea readonly rows="4" class="mono" aria-label="garm connect command" id="client-connect-cmd"></textarea>
+  <div class="row gap user-actions">
+    <button class="btn primary" data-action="client-connect-copy">Copy command</button>
+    <button class="btn" data-action="client-connect-close">Done</button>
+  </div>
+</dialog>
+{{end}}

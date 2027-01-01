@@ -1,0 +1,27 @@
+services:
+  garm:
+    image: ghcr.io/davidolrik/garm:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      # Bind to a LAN or VPN address, never to the internet.
+      - "8443:8443"
+      # Uncomment with GARM_SSH_LISTEN below. Replace the example LAN address.
+      # - "192.168.1.20:2222:2222"
+    volumes:
+      - ./config:/etc/garm          # garm.toml, policy.toml, users/, known_hosts
+      - garm-data:/var/lib/garm     # database, keys, audit log
+      - /run/garm:/run/garm         # sockets for agents on this host; must be writable by uid 65532
+    environment:
+      # Passkeys are bound to this URL. Behind a reverse proxy that
+      # terminates TLS, this is the proxy's public URL.
+      GARM_WEB_ORIGIN: https://garm.example.com
+      # GARM_SSH_LISTEN: ":2222"
+      # The first admin and the host account their agents run as.
+      GARM_BOOTSTRAP_USER: david
+      GARM_BOOTSTRAP_UID: "1000"
+    # Optional: lets the approval page show which process is asking
+    # (ssh ← git ← claude). Context only, never a policy input.
+    # pid: host
+volumes:
+  garm-data:

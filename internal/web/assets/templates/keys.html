@@ -1,0 +1,45 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<h1>SSH keys</h1>
+{{if gt (len .Users) 1}}
+<form class="row gap key-owner" action="/keys">
+  <label for="key-owner">Owner</label>
+  <select name="owner" id="key-owner">
+    {{range .Users}}<option value="{{.Name}}" {{if eq .Name $.Owner}}selected{{end}}>{{.Name}}</option>{{end}}
+  </select>
+  <button class="btn">Show keys</button>
+</form>
+{{end}}
+<form class="card" id="key-form" data-owner="{{.Owner}}" method="post">
+  <h2>Add a key for {{.Owner}}</h2>
+  <label class="field">Key name
+    <input required maxlength="64" name="keyName" placeholder="agent-forgejo" autocapitalize="none" autocomplete="off" spellcheck="false">
+  </label>
+  <label class="field">Source
+    <select name="source"><option value="new">Generate Ed25519 key</option><option value="import">Import private key</option></select>
+  </label>
+  <p class="meta" id="generate-note">Garm generates the private key on the server. You can copy or download the public key.</p>
+  <div id="import-fields" hidden>
+    <label class="field">Private key file<input type="file" id="private-file" disabled required></label>
+    <p class="warn">Choose an unencrypted SSH private key up to 64 KiB. After passkey confirmation, Garm uploads and stores it on the server.</p>
+  </div>
+  <button class="btn primary" data-action="key-create">Generate key</button>
+</form>
+<div id="key-list">
+  <h2>Keys for {{.Owner}} · {{len .Keys}}</h2>
+  {{range .Keys}}
+  <article class="card" data-name="{{.Name}}" data-fp="{{.Fingerprint}}">
+    <strong class="title">{{.Name}}</strong>
+    <div class="meta">{{keyType .PublicKey}} · added {{day .Created}}</div>
+    <div class="mono fingerprint">{{.Fingerprint}}</div>
+    <details><summary>Public key</summary><pre>{{.PublicKey}}</pre></details>
+    <div class="row gap">
+      <button class="btn" data-action="key-copy">Copy public key</button>
+      <button class="btn" data-action="key-download">Download .pub</button>
+      <button class="btn deny" data-action="key-remove">Remove</button>
+    </div>
+  </article>
+  {{else}}<p class="muted">No SSH keys yet.</p>{{end}}
+</div>
+{{end}}

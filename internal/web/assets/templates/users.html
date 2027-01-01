@@ -1,0 +1,44 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<div class="row"><h1>Users</h1><button class="btn primary" data-action="user-add">Add user</button></div>
+<p class="muted">The UID belongs to the machine running the Garm daemon. Client and destination accounts can have different names and UIDs. Leave blank for web access and registered SSH clients without local sessions.</p>
+<div id="user-list">
+{{range .Users}}
+<article class="card" data-name="{{.Name}}" data-role="{{.Role}}" data-uid="{{.UID}}" data-version="{{.Version}}" data-self="{{.Self}}">
+  <div class="row"><strong class="title">{{.Name}}{{if .Self}} (you){{end}}</strong><span class="tag">{{.Role}}</span></div>
+  <div class="meta">{{if lt .UID 0}}No local UID{{else}}Local UID on Garm server {{.UID}}{{end}} · {{.Passkeys}} passkey{{if ne .Passkeys 1}}s{{end}} · {{.Sessions}} active session{{if ne .Sessions 1}}s{{end}}</div>
+  <div class="row gap user-actions">
+    <button class="btn" data-action="user-edit">Edit</button>
+    <a class="btn" href="/keys?owner={{.Name}}">SSH keys ({{.Keys}})</a>
+    <a class="btn" href="/clients?owner={{.Name}}">Clients</a>
+    {{if not .Passkeys}}<button class="btn" data-action="user-invite">New enrolment link</button>{{end}}
+    {{if not .Self}}<button class="btn deny" data-action="user-remove">Remove</button>{{end}}
+  </div>
+</article>
+{{end}}
+</div>
+<dialog id="user-editor" aria-labelledby="user-title">
+<form id="user-form" method="dialog">
+  <h2 id="user-title">Add user</h2>
+  <label class="field">Username<input name="username" maxlength="64" required autocomplete="off" spellcheck="false" autocapitalize="none"></label>
+  <label class="field">Role<select name="role"><option value="user">User</option><option value="admin">Admin</option></select></label>
+  <label class="field">Local UID on Garm server (optional)<input name="uid" type="number" min="0" max="4294967294" inputmode="numeric" placeholder="No local UID"></label>
+  <p class="meta" id="user-help"></p>
+  <p class="warn" id="user-error" role="alert" hidden></p>
+  <div class="row gap user-actions">
+    <button class="btn primary" data-action="user-save">Save with passkey</button>
+    <button type="button" class="btn" data-action="user-cancel">Cancel</button>
+  </div>
+</form>
+</dialog>
+<dialog id="user-link" aria-labelledby="invite-title">
+  <h2 id="invite-title">Enrolment link</h2>
+  <p>Share privately with <strong id="invite-name"></strong>. Anyone with this link can register a passkey for this account. It works once and expires in 10 minutes.</p>
+  <input readonly aria-label="Enrolment link" id="invite-url">
+  <div class="row gap user-actions">
+    <button class="btn primary" data-action="user-copy">Copy link</button>
+    <button class="btn" data-action="user-close">Done</button>
+  </div>
+</dialog>
+{{end}}

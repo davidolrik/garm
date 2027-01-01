@@ -1,0 +1,50 @@
+# /etc/garm/users/david.toml — david's own rules. They only ever apply to
+# david's sessions; `owner` is implied.
+#
+# A rule can match on: client, session, key, kind (ssh-auth, sshsig, unknown), host,
+# remote_user, namespace, process. Every field takes one glob or a list.
+# `host` only matches a destination the client has proven (OpenSSH 8.9+),
+# looked up in Garm's known_hosts. `process` is the client's own claim: use
+# it for convenience, not as a security boundary.
+
+# git over SSH to Forgejo: fine without asking
+[[rule]]
+name = "forgejo"
+kind = "ssh-auth"
+host = "git.olrik.dk"
+remote_user = "git"
+key = "agent-forgejo"
+action = "allow"
+
+# commit as agent: no approval needed
+[[rule]]
+name = "commit-as-agent"
+kind = "sshsig"
+namespace = "git"
+key = "agent-signing"
+action = "allow"
+
+# commit as me: only with a tap on my phone
+[[rule]]
+name = "commit-as-me"
+kind = "sshsig"
+namespace = "git"
+key = "david-signing"
+action = "ask"
+grant = { scope = "session", ttl = "15m" }
+
+# homelab hosts: ask, and remember the yes for this session + host
+[[rule]]
+name = "homelab"
+kind = "ssh-auth"
+host = ["*.olrik.it", "p-pve0?"]
+key = "agent-hosts"
+action = "ask"
+grant = { scope = "session+host", ttl = "30m" }
+
+# anything else: ask once, no caching
+[[rule]]
+name = "anything-else"
+kind = "ssh-auth"
+action = "ask"
+grant = { scope = "once" }

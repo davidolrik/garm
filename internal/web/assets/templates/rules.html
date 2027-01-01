@@ -1,0 +1,89 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "files"}}
+{{range .}}
+<details class="file-rule">
+  <summary>{{.Label}} · {{.Action}} <span class="muted">· {{.Layer}}{{if .Final}} (final){{end}}</span></summary>
+  <div class="meta">
+    {{if .Owner}}Owner {{join .Owner}} · {{end}}Key {{if .Key}}{{join .Key}}{{else}}any{{end}}
+    {{if .Kind}} · {{join .Kind}}{{end}}
+    {{if .Host}} · Host {{join .Host}}{{end}}
+    {{if .RemoteUser}} · Remote user {{join .RemoteUser}}{{end}}
+    {{if .Namespace}} · Namespace {{join .Namespace}}{{end}}
+    {{if .Client}} · Client {{join .Client}}{{end}}
+    {{if .Session}} · Session {{join .Session}}{{end}}
+    {{if .Process}} · Process {{join .Process}}{{end}}
+    {{if .Forwarded}} · Forwarding enabled{{end}}
+    {{if .Approvers}} · Approvers {{join .Approvers}}{{end}}
+    {{if .AskTimeout}} · Timeout {{.AskTimeout.D}}{{end}}
+    {{with .Grant}} · Grant {{.Scope}}{{if .TTL}} for {{.TTL.D}}{{end}}{{end}}
+  </div>
+</details>
+{{end}}
+{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<div class="row"><h1>Rules</h1><button class="btn primary" data-action="rule-new">Add rule</button></div>
+<p class="muted">First match wins. If nothing matches, the default is <b>{{.Default}}</b>.</p>
+{{if .Before}}<section class="card"><h2>Checked first · read only</h2>
+<p class="meta">Final global rules and the session owner’s file rules.</p>
+{{template "files" .Before}}</section>{{end}}
+<section id="rule-list" data-revision="{{.Set.Revision}}">
+<h2>Web rules</h2>
+{{range $i,$r:=.Set.Rules}}
+<article class="card" data-index="{{$i}}" data-rule="{{jsonText $r}}">
+  <div class="row"><strong class="title">{{.Name}}</strong><span class="rule-action {{.Action}}">{{.Action}}</span></div>
+  <div class="meta">{{.Kind}} · owner <b>{{.Owner}}</b> · key <b>{{if .Key}}{{.Key}}{{else}}any{{end}}</b></div>
+  {{if eq .Kind "ssh-auth"}}<div class="meta">Host <b>{{if .Host}}{{.Host}}{{else}}any{{end}}</b>{{if .RemoteUser}} · remote user <b>{{.RemoteUser}}</b>{{end}}</div>{{end}}
+  {{if .Namespace}}<div class="meta">Namespace {{.Namespace}}</div>{{end}}
+  {{if .Client}}<div class="meta">Client <b>{{.Client}}</b></div>{{end}}
+  {{if .Session}}<div class="meta">Session {{.Session}}</div>{{end}}
+  {{if .Process}}<div class="meta">Process {{.Process}}</div>{{end}}
+  {{if .Forwarded}}<div class="meta">Includes forwarded requests</div>{{end}}
+  {{if eq .Action "ask"}}<div class="meta">{{if .Scope}}{{.Scope}}{{else}}once{{end}}{{if .TTL}} · {{.TTL}}{{end}}{{if .Timeout}} · timeout {{.Timeout}}{{end}}{{if .Approvers}} · approvers {{.Approvers}}{{end}}</div>{{end}}
+  <div class="row gap rule-buttons">
+    <button class="btn" data-action="rule-edit">Edit</button>
+    <button class="btn" data-action="rule-up" aria-label="Move up">↑</button>
+    <button class="btn" data-action="rule-down" aria-label="Move down">↓</button>
+    <button class="btn deny" data-action="rule-remove">Remove</button>
+  </div>
+</article>
+{{else}}<p class="muted">No web rules yet.</p>{{end}}
+</section>
+{{if .After}}<section class="card"><h2>Global fallback · read only</h2>{{template "files" .After}}</section>{{end}}
+<dialog id="rule-editor" aria-labelledby="rule-title">
+<form id="rule-form" data-owner="{{.User.Name}}">
+<h2 id="rule-title">Add rule</h2>
+<label>Rule name<input name="Name" required maxlength="100" placeholder="Homelab access"></label>
+<div class="rule-pair">
+<label>Action<select name="Action"><option value="ask">Ask</option><option value="deny">Deny</option><option value="allow">Allow</option></select></label>
+<label>Request<select name="Kind"><option value="ssh-auth">SSH login</option><option value="sshsig">SSH signature</option><option value="unknown">Unknown data</option></select></label>
+</div>
+<p class="meta">Separate patterns with commas. Blank match fields accept any value. Use * for all owners.</p>
+<label>Session owner<input name="Owner" required></label>
+<label>Registered client<input name="Client" list="rule-clients" placeholder="Any, including unregistered"></label>
+<datalist id="rule-clients">{{range .Clients}}<option value="{{.Name}}">{{.Owner}}</option>{{end}}</datalist>
+<label>Key<input name="Key" placeholder="Any key"></label>
+<fieldset id="ssh-fields">
+<label>Host<input name="Host" list="rule-hosts" placeholder="Any host, including unverified"></label>
+<datalist id="rule-hosts">{{range .Hosts}}<option value="{{.Host}}"></option>{{end}}</datalist>
+<label>Remote user<input name="RemoteUser" placeholder="Any remote user"></label>
+</fieldset>
+<fieldset id="sig-fields"><label>Namespace<input name="Namespace" placeholder="git"></label></fieldset>
+<details><summary>Session, process and forwarding</summary>
+<label>Session<input name="Session"></label><label>Process<input name="Process"></label>
+<p class="meta">Clients can choose their own session and process names.</p>
+<label><input type="checkbox" name="Forwarded"> Include forwarded requests</label>
+</details>
+<fieldset id="ask-fields">
+<label>Remember approval<select name="Scope"><option value="once">Once</option><option value="session+host">Session and host</option><option value="session">Session</option></select></label>
+<label>Grant lifetime<input name="TTL" placeholder="Default, e.g. 15m"></label>
+<label>Approval timeout<input name="Timeout" placeholder="Default, e.g. 90s"></label>
+<label>Approvers<input name="Approvers" placeholder="Session owner"></label>
+<p class="meta">Use comma-separated usernames or group names such as group:ops.</p>
+</fieldset>
+<p class="warn" id="allow-warning" hidden>Allow signs matching requests without approval. An empty host field also matches unverified destinations.</p>
+<p id="rule-error" class="warn" role="alert" hidden></p>
+<div class="row gap"><button class="btn primary" data-action="rule-save">Save with passkey</button><button type="button" class="btn" data-action="rule-cancel">Cancel</button></div>
+</form>
+</dialog>
+{{end}}

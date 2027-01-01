@@ -1,0 +1,29 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<h1>Pending</h1>
+{{if not .Pending}}
+<div class="empty">
+  <p>Nothing is waiting for you.</p>
+  <p class="muted">Requests that need your approval show up here, live.</p>
+</div>
+{{end}}
+<ul class="list">
+{{range .Pending}}
+  <li>
+    <a class="card req" href="/requests/{{.ID}}" data-request="{{.ID}}">
+      <div class="row">
+        <strong class="title">{{.Title}}</strong>
+        {{if gt .Count 1}}<span class="count" title="identical requests">×{{.Count}}</span>{{end}}
+      </div>
+      {{if eq .Type "admin"}}
+      <div class="meta">{{.Detail}}</div>
+      {{else}}
+      <div class="meta">Session <b>{{.Session}}</b>{{if .Client}} · Client <b>{{.Client}}</b>{{end}}{{if .Process}} · <span class="mono">{{chain .Process}}</span>{{end}}</div>
+      <div class="meta">Key <b>{{.Key}}</b>{{if .Rule}} · rule {{.Rule}}{{end}}</div>
+      {{end}}
+      <div class="timer" data-expires="{{ms .Expires}}" data-created="{{ms .Created}}"><i></i><span></span></div>
+    </a>
+  </li>
+{{end}}
+</ul>
+{{end}}

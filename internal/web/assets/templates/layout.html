@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14171b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Garm">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/static/style.css">
+<title>Garm</title>
+</head>
+<body data-page="{{.Page}}">
+<header class="top">
+  <a class="brand" href="/"><img src="/icons/192.png" alt="" width="26" height="26">Garm</a>
+  {{if .User}}<span class="who">{{.User.Name}}</span>{{end}}
+</header>
+<div id="flash" class="flash" role="status" hidden></div>
+<main id="live"{{if .User}} data-live{{end}}>
+{{template "content" .}}
+</main>
+{{if .User}}
+<nav class="tabs">
+  <a href="/" {{if or (eq .Page "pending") (eq .Page "request")}}class="on"{{end}}>Pending<span id="badge" class="badge"{{if not .PendingCount}} hidden{{end}}>{{.PendingCount}}</span></a>
+  <a href="/sessions" {{if eq .Page "sessions"}}class="on"{{end}}>Sessions</a>
+  <a href="/log" {{if eq .Page "log"}}class="on"{{end}}>Log</a>
+  <a href="/settings" {{if or (eq .Page "settings") (eq .Page "hosts") (eq .Page "rules") (eq .Page "keys") (eq .Page "users") (eq .Page "passkeys") (eq .Page "clients")}}class="on"{{end}}>Settings</a>
+</nav>
+{{end}}
+<script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<h1>Sessions</h1>
+{{if not .Sessions}}<div class="empty"><p>No active agent sessions.</p></div>{{end}}
+<ul class="list">
+{{range .Sessions}}
+  <li class="card">
+    <div class="row">
+      <strong class="title">{{.Name}}</strong>
+      <button class="btn deny" data-action="revoke" data-id="{{.ID}}" data-name="{{.Name}}">Revoke</button>
+    </div>
+    {{if .Client}}<div class="meta">Required client <b>{{.Client}}</b></div>{{end}}
+    <div class="meta">Expires in {{until .Expires}} · started {{ago .Created}} ago</div>
+    <div class="meta">Keys: {{if .AllKeys}}all{{else}}{{join .Keys}}{{end}}</div>
+    {{range .Grants}}
+    <div class="grant">Granted <b>{{.Scope}}</b>{{if .Host}} for {{.Host}}{{end}} · rule {{.Rule}} · {{until .Expires}} left</div>
+    {{end}}
+  </li>
+{{end}}
+</ul>
+{{end}}

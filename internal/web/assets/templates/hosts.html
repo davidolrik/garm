@@ -1,0 +1,37 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<h1>SSH host keys</h1>
+<form class="card" id="host-form">
+  <h2>Add a host</h2>
+  <div class="host-fields">
+    <label class="field">Hostname or IP<input name="host" required maxlength="253" placeholder="nas.example.org" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+    <label class="field">Port<input name="port" type="number" inputmode="numeric" min="1" max="65535" required value="22"></label>
+  </div>
+  <button class="btn primary" data-action="host-add">Fetch host key</button>
+  <p class="meta">Garm connects from the daemon without logging in.</p>
+</form>
+<p id="host-error" class="warn" role="alert" hidden></p>
+<div id="host-list">
+  <h2>Trusted keys · {{len .Hosts}}</h2>
+  {{range .Hosts}}
+  <section class="card host-item">
+    <strong class="title">{{.Host}}</strong>
+    <div class="meta">{{.Type}} · {{if .Managed}}Garm{{else}}known_hosts · read only{{end}}</div>
+    <div class="mono fingerprint">{{.Fingerprint}}</div>
+    {{if .Managed}}<button class="btn deny" data-action="host-remove" data-host="{{.Host}}" data-fp="{{.Fingerprint}}">Remove</button>{{end}}
+  </section>
+  {{else}}<p class="muted">No trusted host keys yet.</p>{{end}}
+</div>
+<dialog id="host-review" aria-labelledby="review-title">
+  <h2 id="review-title"></h2>
+  <strong class="title" id="review-host"></strong>
+  <div class="meta" id="review-type"></div>
+  <div class="mono fingerprint" id="review-fp"></div>
+  <p id="review-note"></p>
+  <div class="row gap">
+    <button class="btn" data-action="host-confirm"></button>
+    <button class="btn" data-action="host-cancel">Cancel</button>
+  </div>
+</dialog>
+{{end}}

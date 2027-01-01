@@ -1,0 +1,31 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<h1>Settings</h1>
+<a class="card row" href="/keys"><strong>SSH keys</strong><span class="muted">Manage ›</span></a>
+{{if .User.Admin}}
+<a class="card row" href="/users"><strong>Users</strong><span class="muted">Manage ›</span></a>
+<a class="card row" href="/clients"><strong>Registered clients</strong><span class="muted">Manage ›</span></a>
+<a class="card row" href="/rules"><strong>Rules</strong><span class="muted">Manage ›</span></a>
+<a class="card row" href="/hosts"><strong>SSH host keys</strong><span class="muted">Manage ›</span></a>
+{{end}}
+<section class="card">
+  <h2>Notifications</h2>
+  <p class="muted" id="push-state" data-subs="{{.Subs}}">Checking…</p>
+  <p class="muted small">On iPhone, add Garm to the Home Screen first (Share → Add to Home Screen), then open it from there.</p>
+  <div class="row gap">
+    <button class="btn primary" data-action="push-enable">Enable on this device</button>
+    <button class="btn" data-action="push-test">Send a test</button>
+  </div>
+</section>
+<section class="card">
+  <div class="row"><h2>Passkeys</h2><a class="btn" href="/passkeys">Manage ›</a></div>
+  <ul class="plain">
+    {{range .Passkeys}}<li>{{.Name}} <span class="muted">· added {{day .Created}} · #{{.ID}}</span></li>{{end}}
+  </ul>
+</section>
+<section class="card">
+  <h2>Signed in as {{.User.Name}}</h2>
+  <p class="muted">{{.User.Role}}</p>
+  <form method="post" action="/logout"><button class="btn">Sign out</button></form>
+</section>
+{{end}}

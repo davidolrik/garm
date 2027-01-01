@@ -1,0 +1,34 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<a class="back" href="/settings">‹ Settings</a>
+<div class="row"><h1>Passkeys</h1><button class="btn primary" data-action="passkey-add">Add passkey</button></div>
+<p class="muted">Use your passkeys to sign in and approve requests as <strong>{{.User.Name}}</strong>.</p>
+<div id="passkey-list">
+  {{range .Passkeys}}
+  <article class="card" data-id="{{.ID}}" data-version="{{passkeyVersion .}}" data-name="{{.Name}}">
+    <strong class="title">{{.Name}}</strong>
+    <div class="meta">Added {{day .Created}} · #{{.ID}}</div>
+    <div class="row gap user-actions">
+      <button class="btn" data-action="passkey-rename">Rename</button>
+      {{if gt (len $.Passkeys) 1}}<button class="btn deny" data-action="passkey-remove">Remove</button>{{end}}
+    </div>
+  </article>
+  {{end}}
+  {{if eq (len .Passkeys) 1}}
+  <p class="meta">Add another passkey before removing your only one.</p>
+  {{else}}
+  <p class="meta">Confirm removal with a different passkey. Removing a passkey signs you out on all devices and cancels unused enrolment links.</p>
+  {{end}}
+</div>
+<dialog id="passkey-link" aria-labelledby="passkey-heading">
+  <h2 id="passkey-heading">Add a passkey</h2>
+  <p>Continue here or open this private link on your other device. Anyone with the link can add a passkey to your account.</p>
+  <input readonly aria-label="Enrolment link" id="invite-url">
+  <p class="meta">Works once and expires in 10 minutes.</p>
+  <div class="row gap user-actions">
+    <a class="btn primary" id="passkey-continue">Continue here</a>
+    <button class="btn" data-action="user-copy">Copy link</button>
+    <button class="btn" data-action="user-close">Done</button>
+  </div>
+</dialog>
+{{end}}

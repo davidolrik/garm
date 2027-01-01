@@ -1,0 +1,53 @@
+[Unit]
+Description=Garm — approval-gated SSH agent proxy
+Documentation=https://github.com/davidolrik/garm
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=garm
+Group=garm
+ExecStart=/usr/local/bin/garm serve
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=2
+
+# /var/lib/garm holds the keys: only the garm user may enter it.
+StateDirectory=garm
+StateDirectoryMode=0700
+# /run/garm holds the sockets. Everyone may reach them; the daemon checks the
+# caller's UID on every connection.
+RuntimeDirectory=garm
+RuntimeDirectoryMode=0755
+# Session sockets are restored from the database on start, so nothing in
+# /run/garm needs to survive a restart.
+UMask=0077
+
+# Hardening. Do not add PrivateUsers= (it would hide callers' UIDs) or
+# ProtectProc=invisible (it would hide the process names shown on approval).
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

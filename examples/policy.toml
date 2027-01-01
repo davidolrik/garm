@@ -1,0 +1,26 @@
+# Global policy, written by admins. Evaluation order for a request:
+#   1. global rules marked `final = true`   (users cannot override these)
+#   2. the session owner's rules            (users/<name>.toml)
+#   3. the remaining global rules           (defaults users may override)
+# First match wins. No match: deny.
+
+[defaults]
+action = "deny"            # "deny" or "ask"; never "allow"
+ask_timeout = "90s"        # no answer = deny. Keep it under the SSH server's
+                           # LoginGraceTime (120s by default), or an approval
+                           # can arrive after the server has hung up.
+session_create = "allow"   # "ask" makes every new session need a tap too
+session_ttl = "4h"
+max_session_ttl = "24h"
+
+[groups]
+# leads = ["anna", "bo"]
+
+# Example of a final rule: nobody's agent logs in as root on production.
+# [[rule]]
+# name = "no-root-prod"
+# final = true
+# kind = "ssh-auth"
+# host = "prod-*"
+# remote_user = "root"
+# action = "deny"

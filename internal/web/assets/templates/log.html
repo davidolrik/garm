@@ -1,0 +1,25 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+<h1>Log</h1>
+<div class="chips">
+  <a class="chip{{if not .Session}} on{{end}}" href="/log{{if .Everyone}}?all=1{{end}}">All sessions</a>
+  {{range .Names}}<a class="chip{{if eq . $.Session}} on{{end}}" href="/log?session={{.}}{{if $.Everyone}}&all=1{{end}}">{{.}}</a>{{end}}
+  {{if .User.Admin}}<a class="chip{{if .Everyone}} on{{end}}" href="/log{{if not .Everyone}}?all=1{{end}}">Everyone</a>{{end}}
+</div>
+{{if not .Entries}}<div class="empty"><p>No entries yet.</p></div>{{end}}
+<ul class="log">
+{{range .Entries}}
+  <li class="{{.Decision}}">
+    <span class="when">{{day .Time}}<br>{{clock .Time}}</span>
+    <span class="what">
+      <b>{{.Decision}}</b>{{if .Passkey}} by {{.Passkey}}{{else if .DecidedBy}} by {{.DecidedBy}}{{end}}{{if .Approver}} ({{.Approver}}){{end}}{{if .PhoneMS}} in {{secs .PhoneMS}}{{end}}
+      {{if $.Everyone}}<span class="tag">{{.User}}</span>{{end}}
+      <br>{{if .Kind}}{{.Kind}}{{else}}{{.Event}}{{end}}{{if .Namespace}}/{{.Namespace}}{{end}}{{if .RemoteUser}} · {{.RemoteUser}}@{{end}}{{if .Host}}{{if not .RemoteUser}} · {{end}}{{.Host}}{{end}}{{if .Key}} · {{.Key}}{{end}}
+      {{if .Client}} · Client {{.Client}}{{end}}
+      {{if .Session}}<br><span class="muted">{{.Session}}{{if .Process}} · {{chain .Process}}{{end}}{{if .Rule}} · rule {{.Rule}}{{end}}</span>{{end}}
+      {{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}
+    </span>
+  </li>
+{{end}}
+</ul>
+{{end}}

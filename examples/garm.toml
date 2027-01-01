@@ -1,0 +1,37 @@
+# Daemon configuration: where things live and how the approval app is reached.
+# What agents may do is policy (policy.toml and users/<name>.toml).
+
+state_dir   = "/var/lib/garm"   # database, keys, audit log (0700)
+runtime_dir = "/run/garm"       # control socket and session sockets
+policy_dir  = "/etc/garm"       # policy.toml, users/<name>.toml
+known_hosts = "/etc/garm/known_hosts"   # unhashed; maps host keys to the names rules use
+
+[web]
+# The URL you open on the phone. Passkeys and Web Push need https on a real
+# hostname. Leave origin empty to run without the approval app: "ask" rules
+# then always time out and deny.
+origin = "https://garm.example.com"
+# Bind to LAN/VPN addresses only.
+listen = ["10.0.0.5:8443"]
+# PEM certificate and key, e.g. kept fresh by lego or certbot with DNS-01.
+# `systemctl reload garm` picks up a renewed certificate. Leave both out to
+# speak plain HTTP behind a reverse proxy that terminates TLS.
+tls_cert = "/etc/garm/tls/fullchain.pem"
+tls_key  = "/etc/garm/tls/privkey.pem"
+# push_contact = "mailto:you@example.com"
+
+[audit]
+max_size_mb = 10
+keep = 5
+
+# The admin created on first start, and the Unix account whose agents use
+# this user's sessions.
+[bootstrap]
+user = "david"
+uid = 1000
+
+# Optional embedded SSH server for registered clients. Bind to a LAN or VPN
+# address reachable by your runners. The host key persists under state_dir.
+[ssh]
+# listen = "192.168.1.20:2222"
+# host_key = "/var/lib/garm/ssh_host_ed25519_key"

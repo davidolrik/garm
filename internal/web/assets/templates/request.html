@@ -1,0 +1,40 @@
+{{define "content"}}{{template "live" .}}{{end}}
+{{define "live"}}
+{{if not .Found}}
+<section class="center">
+  <h1>Not pending</h1>
+  <p class="muted">This request was answered, timed out, or its client gave up.</p>
+  <a class="btn" href="/">Back to pending</a>
+</section>
+{{else}}{{with .P}}
+<a class="back" href="/">‹ Pending</a>
+<h1>{{.Title}}</h1>
+{{if .Forwarded}}<p class="warn">This comes through a <b>forwarded agent</b>: another machine is asking to use the key.</p>{{end}}
+{{if and (eq .Kind "ssh-auth") (not .Host)}}<p class="warn">The destination is <b>not verified</b>: the client did not prove which host it is talking to.</p>{{end}}
+<dl class="facts">
+  {{if eq .Type "admin"}}
+  <dt>Action</dt><dd>{{.Title}}</dd>
+  {{if .Detail}}<dt>Detail</dt><dd>{{.Detail}}</dd>{{end}}
+  {{else}}
+  {{if .Client}}<dt>Client</dt><dd>{{.Client}}</dd>{{end}}
+  <dt>Session</dt><dd>{{.Session}}</dd>
+  <dt>Kind</dt><dd>{{.Kind}}{{if .Namespace}} · namespace {{.Namespace}}{{end}}</dd>
+  {{if .Host}}<dt>Host</dt><dd>{{.Host}}</dd>{{end}}
+  {{if .RemoteUser}}<dt>Remote user</dt><dd>{{.RemoteUser}}</dd>{{end}}
+  <dt>Key</dt><dd>{{.Key}}<br><span class="mono small">{{.KeyFP}}</span></dd>
+  {{if .Rule}}<dt>Rule</dt><dd>{{.Rule}}</dd>{{end}}
+  {{end}}
+  {{if .Process}}<dt>Asked by</dt><dd class="mono">{{chain .Process}}</dd>{{end}}
+  {{if .Cwd}}<dt>Directory</dt><dd class="mono">{{.Cwd}}</dd>{{end}}
+  {{if gt .Count 1}}<dt>Repeats</dt><dd>{{.Count}} identical requests are waiting; one answer covers them all</dd>{{end}}
+</dl>
+<div class="timer wide" data-expires="{{ms .Expires}}" data-created="{{ms .Created}}"><i></i><span></span></div>
+<div class="actions">
+  <button class="btn allow big" data-action="approve" data-id="{{.ID}}" data-decision="once">Allow once</button>
+  {{if .CanGrant}}<button class="btn allow big ghost" data-action="approve" data-id="{{.ID}}" data-decision="grant">Allow {{dur .GrantTTL}}
+    <small>{{if eq .GrantScope "session+host"}}this session, this host{{else}}this session, anything this rule covers{{end}}</small></button>{{end}}
+  <button class="btn deny big" data-action="deny" data-id="{{.ID}}">Deny</button>
+</div>
+<p class="muted small">Allowing asks for Face ID. No answer counts as a deny.</p>
+{{end}}{{end}}
+{{end}}

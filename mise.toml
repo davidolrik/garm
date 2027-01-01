@@ -1,0 +1,74 @@
+[tools]
+go = "1.27.5"
+
+[tasks.build]
+description = "Build the static garm binary"
+run = "CGO_ENABLED=0 go build -o garm ./cmd/garm"
+
+[tasks.install-user]
+description = "Install Garm in ~/.local/bin for the current user"
+depends = ["build"]
+run = '''
+mkdir -p "$HOME/.local/bin"
+install -m 0755 ./garm "$HOME/.local/bin/garm"
+'''
+
+[tasks.test]
+description = "Run all Go tests"
+run = "go test ./..."
+
+[tasks.vet]
+description = "Check Go packages for common mistakes"
+run = "go vet ./..."
+
+[tasks.fmt]
+description = "Format Go source files"
+run = "go fmt ./..."
+
+[tasks.fmt-check]
+description = "List unformatted Go files and fail if any need formatting"
+run = '''
+files=$(gofmt -l cmd internal) || exit 1
+if [ -n "$files" ]; then
+    echo "$files"
+    exit 1
+fi
+'''
+
+[tasks.check]
+description = "Check formatting, run vet and test all packages"
+depends = ["fmt-check", "vet", "test"]
+
+[tasks.tidy]
+description = "Update go.mod and go.sum"
+run = "go mod tidy"
+
+[tasks.clean]
+description = "Remove the local garm binary"
+run = "rm -f ./garm"
+
+[tasks.dev]
+description = "Build and serve Garm on http://localhost:8080 with local test data"
+depends = ["build"]
+run = '''
+set -eu
+umask 077
+dev="$PWD/.garm-dev"
+export GARM_STATE_DIR="$dev/state" GARM_RUNTIME_DIR="$dev/run"
+export GARM_POLICY_DIR="$dev/etc" GARM_KNOWN_HOSTS="$dev/etc/known_hosts"
+export GARM_WEB_ORIGIN=http://localhost:8080 GARM_WEB_LISTEN=127.0.0.1:8080
+export GARM_SSH_LISTEN="${GARM_SSH_LISTEN:-127.0.0.1:2222}"
+export GARM_BOOTSTRAP_USER="$(id -un)" GARM_BOOTSTRAP_UID="$(id -u)"
+unset GARM_TLS_CERT GARM_TLS_KEY
+mkdir -p "$dev/etc/users"
+if [ ! -e "$dev/etc/policy.toml" ]; then
+    cp examples/policy.toml "$dev/etc/policy.toml"
+fi
+if [ -S "$dev/run/control.sock" ] && GARM_CONTROL="$dev/run/control.sock" ./garm session list >/dev/null 2>&1; then
+    echo "Local Garm is already running" >&2
+    exit 1
+fi
+echo "Open $GARM_WEB_ORIGIN on this machine. For CLI access in another terminal:"
+echo 'export GARM_CONTROL="$PWD/.garm-dev/run/control.sock"'
+exec ./garm serve --config /dev/null
+'''

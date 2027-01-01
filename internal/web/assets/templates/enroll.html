@@ -1,0 +1,16 @@
+{{define "content"}}
+<section class="center">
+  <img src="/icons/192.png" alt="" width="84" height="84" class="mark">
+  {{if .Expired}}
+  <h1>Link expired</h1>
+  <p class="muted">Enrolment links work once and last 10 minutes. Ask for a new one with <code>garm web enroll</code>.</p>
+  {{else}}
+  <h1>Add a passkey</h1>
+  <p class="muted">This device will be able to sign in and approve requests as <strong>{{.Name}}</strong>.</p>
+  <label class="field">Name for this passkey
+    <input id="pkname" type="text" maxlength="40" placeholder="iPhone" autocomplete="off">
+  </label>
+  <button class="btn primary big" data-action="enroll" data-token="{{.Token}}">Create passkey</button>
+  {{end}}
+</section>
+{{end}}
