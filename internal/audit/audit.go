@@ -34,6 +34,11 @@ type Entry struct {
 	Passkey    string    `json:"passkey,omitempty"` // name of the passkey that answered
 	PhoneMS    int64     `json:"phone_ms,omitempty"`
 	Detail     string    `json:"detail,omitempty"`
+
+	// The whole key of a host Garm has no name for, in authorized_keys
+	// format, so an admin can name it later. A fingerprint cannot be turned
+	// back into a key.
+	HostPublicKey string `json:"host_public_key,omitempty"`
 }
 
 type Log struct {

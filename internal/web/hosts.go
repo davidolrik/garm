@@ -8,9 +8,24 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"go.olrik.dev/garm/internal/audit"
 	"go.olrik.dev/garm/internal/control"
 	"go.olrik.dev/garm/internal/hostkey"
 )
+
+// loggedHostKey returns the key the log recorded for an unnamed host with
+// this fingerprint, or nil.
+func (s *Server) loggedHostKey(fingerprint string) ssh.PublicKey {
+	entries := s.audit.Tail(0, func(e audit.Entry) bool { return e.HostPublicKey != "" && e.HostKey == fingerprint })
+	if len(entries) == 0 {
+		return nil
+	}
+	key, _, _, _, err := ssh.ParseAuthorizedKey([]byte(entries[len(entries)-1].HostPublicKey))
+	if err != nil || ssh.FingerprintSHA256(key) != fingerprint {
+		return nil
+	}
+	return key
+}
 
 func (s *Server) hostsPage(w http.ResponseWriter, r *http.Request) {
 	s.page(w, r, "hosts", map[string]any{"Hosts": s.backend.HostInfos()})
@@ -30,15 +45,26 @@ func (s *Server) hostBegin(w http.ResponseWriter, r *http.Request) {
 	req := control.Request{Host: body.Host}
 	var fp, algorithm string
 	switch body.Action {
-	case "add":
-		if body.Port < 1 || body.Port > 65535 {
-			fail(w, 400, "Enter a port from 1 to 65535.")
-			return
-		}
-		key, err := hostkey.Fetch(net.JoinHostPort(body.Host, strconv.Itoa(body.Port)))
-		if err != nil {
-			fail(w, 502, "Garm could not fetch an SSH host key. Check the address and port.")
-			return
+	case "add", "trust":
+		var key ssh.PublicKey
+		if body.Action == "trust" {
+			// The key comes from the log: a host proved it holds it during a
+			// connection from a session, which also covers hosts the daemon
+			// cannot reach itself.
+			if key = s.loggedHostKey(body.Fingerprint); key == nil {
+				fail(w, 409, "This key is no longer in the log.")
+				return
+			}
+		} else {
+			if body.Port < 1 || body.Port > 65535 {
+				fail(w, 400, "Enter a port from 1 to 65535.")
+				return
+			}
+			var err error
+			if key, err = hostkey.Fetch(net.JoinHostPort(body.Host, strconv.Itoa(body.Port))); err != nil {
+				fail(w, 502, "Garm could not fetch an SSH host key. Check the address and port.")
+				return
+			}
 		}
 		fp, algorithm = ssh.FingerprintSHA256(key), key.Type()
 		for _, h := range s.backend.HostInfos() {

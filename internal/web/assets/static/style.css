@@ -151,8 +151,12 @@ h2 { font-size: 1rem; margin: 0 0 6px; }
 .host-fields input { font-size: 1rem; min-width: 0; }
 .fingerprint { overflow-wrap: anywhere; margin: 10px 0; }
 #host-error { overflow-wrap: anywhere; }
-#host-review { width: min(96vw, 26rem); padding: 20px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
-#host-review::backdrop { background: rgb(0 0 0 / 60%); }
+#host-review, #host-trust { width: min(96vw, 26rem); padding: 20px; color: var(--text); background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); }
+.log .btn { margin-top: 6px; padding: 5px 10px; font-size: .85rem; }
+#trust-form .field { max-width: none; margin: 12px 0; }
+#trust-form input { font-size: 1rem; }
+#trust-error { overflow-wrap: anywhere; }
+#host-review::backdrop, #host-trust::backdrop { background: rgb(0 0 0 / 60%); }
 
 .rule-action { text-transform: uppercase; letter-spacing: .05em; font-weight: 700; font-size: .82rem; color: var(--warn); }
 .rule-action.allow { color: var(--allow); }

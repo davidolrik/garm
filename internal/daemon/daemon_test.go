@@ -782,3 +782,44 @@ func TestPendingApprovalCannotSignWithReplacementKey(t *testing.T) {
 		t.Errorf("unexpected audit: %+v", a)
 	}
 }
+
+func TestUnknownHostKeyIsRecorded(t *testing.T) {
+	e := start(t, gitPolicy, "agent-forgejo")
+	srv := testutil.StartSSHD(t, e.dir)
+	sock := e.session("claude", "1h")
+	key := e.keys["agent-forgejo"]
+	sid := bytes.Repeat([]byte{0x42}, 32)
+	sign := func() error {
+		conn, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		c := agent.NewClient(conn)
+		if _, err := c.Extension("session-bind@openssh.com", bind(t, srv.Signer, sid, false)); err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Sign(key, userauth(sid, "git", key))
+		return err
+	}
+
+	// A host that proved its key but has no name: the log keeps the whole
+	// key, so an admin can give it a name later without reaching the host.
+	if sign() == nil {
+		t.Fatal("request to an unnamed host was signed")
+	}
+	fp := ssh.FingerprintSHA256(srv.HostKey)
+	want := strings.TrimSpace(string(ssh.MarshalAuthorizedKey(srv.HostKey)))
+	if a := e.last(); a.Host != "unknown host "+fp || a.HostKey != fp || a.HostPublicKey != want {
+		t.Fatalf("audit for an unnamed host: %+v", a)
+	}
+
+	// A named host needs no key in the log.
+	e.trust("git.test", srv)
+	if err := sign(); err != nil {
+		t.Fatal("request to a named host was refused")
+	}
+	if a := e.last(); a.Host != "git.test" || a.HostPublicKey != "" {
+		t.Fatalf("audit for a named host: %+v", a)
+	}
+}

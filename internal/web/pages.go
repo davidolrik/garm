@@ -277,7 +277,12 @@ func (s *Server) logPage(w http.ResponseWriter, r *http.Request) {
 	for i, j := 0, len(entries)-1; i < j; i, j = i+1, j-1 {
 		entries[i], entries[j] = entries[j], entries[i]
 	}
-	s.page(w, r, "log", map[string]any{"Entries": entries, "Session": session, "Names": names, "Everyone": everyone})
+	// A host key that has a name by now needs no offer to trust it.
+	trusted := map[string]bool{}
+	for _, h := range s.backend.HostInfos() {
+		trusted[h.Fingerprint] = true
+	}
+	s.page(w, r, "log", map[string]any{"Entries": entries, "Session": session, "Names": names, "Everyone": everyone, "Trusted": trusted})
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {

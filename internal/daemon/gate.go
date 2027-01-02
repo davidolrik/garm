@@ -113,6 +113,7 @@ func (g *gate) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.Signatu
 			hostLabel = strings.Join(hosts, ", ")
 		} else {
 			hostLabel = "unknown host " + hostFP
+			e.HostPublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(dest.HostKey)))
 		}
 		e.Host = hostLabel
 	}

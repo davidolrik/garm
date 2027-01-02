@@ -95,6 +95,12 @@
     review.showModal();
   }
 
+  // Naming a host key from the log: the server looks the key up by its
+  // fingerprint, so only a key a host really presented can be trusted here.
+  const trustDialog = document.getElementById('host-trust');
+  const trustForm = document.getElementById('trust-form');
+  const trustError = document.getElementById('trust-error');
+
   // Rules stay on the revision the admin opened. The server checks it
   // again after the passkey prompt so two editors cannot overwrite each other.
   const editor = document.getElementById('rule-editor');
@@ -429,6 +435,33 @@
       await reviewHost({ action: 'remove', host: el.dataset.host, fingerprint: el.dataset.fp });
     },
     'host-cancel'() { review.close(); },
+    'host-trust'(el) {
+      trustForm.reset();
+      trustForm.dataset.fp = el.dataset.fp;
+      document.getElementById('trust-type').textContent = el.dataset.type;
+      document.getElementById('trust-fp').textContent = el.dataset.fp;
+      trustError.hidden = true;
+      trustDialog.showModal();
+    },
+    'host-trust-cancel'() { trustDialog.close(); },
+    async 'host-trust-save'() {
+      if (!trustForm.reportValidity()) return;
+      trustError.hidden = true;
+      trustForm.inert = true;
+      try {
+        const change = await post('/api/hosts/begin', { action: 'trust', host: trustForm.elements.host.value.trim(), fingerprint: trustForm.dataset.fp });
+        const cred = await navigator.credentials.get(getOpts(change.options));
+        await post('/api/hosts/finish?id=' + encodeURIComponent(change.id), assertionJSON(cred));
+        trustDialog.close();
+        flash('Host key trusted');
+        await refresh();
+      } catch (e) {
+        trustError.textContent = e.name === 'NotAllowedError' ? 'Cancelled' : e.message;
+        trustError.hidden = false;
+      } finally {
+        trustForm.inert = false;
+      }
+    },
     async 'host-confirm'() {
       const change = hostChange;
       review.close();
@@ -535,10 +568,10 @@
       if (r.ok) {
         // Do not yank the page from under a tap or a Face ID prompt.
         const html = await r.text();
-        if (clientForm || review || keyForm || userEditor || passkeyDialog) {
+        if (clientForm || review || keyForm || userEditor || passkeyDialog || trustDialog) {
           // Keep the form and fingerprint dialog intact during live updates.
           const page = new DOMParser().parseFromString(html, 'text/html');
-          const id = clientForm ? 'client-list' : passkeyDialog ? 'passkey-list' : review ? 'host-list' : keyForm ? 'key-list' : 'user-list';
+          const id = trustDialog ? 'log-list' : clientForm ? 'client-list' : passkeyDialog ? 'passkey-list' : review ? 'host-list' : keyForm ? 'key-list' : 'user-list';
           const list = page.getElementById(id);
           if (list) document.getElementById(id).replaceWith(list);
         } else if (!editor && !document.querySelector('[data-action]:disabled') && !document.querySelector('#profile-form.dirty')) {
