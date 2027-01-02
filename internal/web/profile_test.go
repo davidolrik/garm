@@ -293,3 +293,33 @@ func TestAdminEditsProfiles(t *testing.T) {
 		t.Errorf("refused edits changed the name to %q", erik.FullName)
 	}
 }
+
+func TestUsersPageAvatars(t *testing.T) {
+	st := newSite(t)
+	admin, _ := st.d.Store.AddUser("admin", store.RoleAdmin, -1)
+	erik, _ := st.d.Store.AddUser("erik", store.RoleUser, -1)
+	a, e := st.enroll(admin), st.enroll(erik)
+	st.d.Store.SetProfile(erik.ID, "Erik Vang", "")
+	st.s.avatarClient = &gravatar{}
+
+	// Each account on the Users page shows its avatar.
+	_, body, _ := st.do("GET", "/users", a.cookie, nil)
+	for _, name := range []string{"admin", "erik"} {
+		if !strings.Contains(string(body), `<img class="avatar" src="/avatar/`+name+`?v=`) {
+			t.Errorf("users page lacks the avatar of %s", name)
+		}
+	}
+
+	// Admins may fetch anyone's avatar, as they may see anyone's profile.
+	code, body, hdr := st.do("GET", "/avatar/erik", a.cookie, nil)
+	if code != 200 || hdr.Get("Content-Type") != "image/svg+xml" || !strings.Contains(string(body), ">EV</text>") {
+		t.Errorf("avatar of another user: %d %q %s", code, hdr.Get("Content-Type"), body)
+	}
+	if code, _, _ := st.do("GET", "/avatar/nobody", a.cookie, nil); code != 404 {
+		t.Errorf("avatar of a missing user answered %d", code)
+	}
+	// Other users get only their own, through /avatar.
+	if code, _, _ := st.do("GET", "/avatar/admin", e.cookie, nil); code != 403 {
+		t.Errorf("non-admin fetching another avatar answered %d", code)
+	}
+}

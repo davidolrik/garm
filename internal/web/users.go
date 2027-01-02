@@ -11,7 +11,7 @@ import (
 
 type userRow struct {
 	Name, Role, Version           string
-	FullName, Email               string
+	FullName, Email, Avatar       string
 	UID, Passkeys, Sessions, Keys int
 	Self                          bool
 }
@@ -35,7 +35,7 @@ func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "Could not load user details.")
 			return
 		}
-		rows = append(rows, userRow{Name: u.Name, FullName: u.FullName, Email: u.Email, Role: u.Role, UID: u.UID, Version: userVersion(u), Passkeys: len(passkeys), Sessions: len(sessions), Keys: len(keys), Self: u.ID == userOf(r).ID})
+		rows = append(rows, userRow{Name: u.Name, FullName: u.FullName, Email: u.Email, Avatar: userAvatarURL(u), Role: u.Role, UID: u.UID, Version: userVersion(u), Passkeys: len(passkeys), Sessions: len(sessions), Keys: len(keys), Self: u.ID == userOf(r).ID})
 	}
 	s.page(w, r, "users", map[string]any{"Users": rows})
 }

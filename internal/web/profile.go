@@ -8,6 +8,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 	"unicode"
@@ -36,8 +37,17 @@ type avatar struct {
 // avatarURL changes whenever the profile does, so browsers can cache the
 // picture without showing a stale one.
 func avatarURL(u *store.User) string {
+	return "/avatar?v=" + avatarVersion(u)
+}
+
+// userAvatarURL is the avatar of any account, for admins.
+func userAvatarURL(u *store.User) string {
+	return "/avatar/" + url.PathEscape(u.Name) + "?v=" + avatarVersion(u)
+}
+
+func avatarVersion(u *store.User) string {
 	sum := sha256.Sum256([]byte(u.FullName + "\n" + u.Email))
-	return "/avatar?v=" + hex.EncodeToString(sum[:6])
+	return hex.EncodeToString(sum[:6])
 }
 
 // saveProfile stores the signed-in user's own name and address. They are for
@@ -60,7 +70,20 @@ func (s *Server) saveProfile(w http.ResponseWriter, r *http.Request) {
 // their initials. Garm fetches the picture itself, so the browser never talks
 // to Gravatar and the content security policy stays same-origin.
 func (s *Server) serveAvatar(w http.ResponseWriter, r *http.Request) {
-	u := userOf(r)
+	s.writeAvatar(w, r, userOf(r))
+}
+
+// serveUserAvatar answers with the avatar of the named account.
+func (s *Server) serveUserAvatar(w http.ResponseWriter, r *http.Request) {
+	u, err := s.store.UserByName(r.PathValue("name"))
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	s.writeAvatar(w, r, u)
+}
+
+func (s *Server) writeAvatar(w http.ResponseWriter, r *http.Request, u *store.User) {
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	if a := s.gravatar(r.Context(), u.Email); a.body != nil {
 		w.Header().Set("Content-Type", a.ctype)

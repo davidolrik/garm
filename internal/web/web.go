@@ -216,6 +216,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /settings", s.authed(s.settingsPage))
 	mux.HandleFunc("POST /profile", s.authed(s.saveProfile))
 	mux.HandleFunc("GET /avatar", s.authed(s.serveAvatar))
+	mux.HandleFunc("GET /avatar/{name}", s.adminOnly(s.serveUserAvatar))
 	mux.HandleFunc("GET /notifications", s.authed(s.notificationsPage))
 	mux.HandleFunc("GET /events", s.authed(s.events))
 	mux.HandleFunc("GET /api/push/key", s.authed(s.pushKey))

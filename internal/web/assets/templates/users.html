@@ -6,7 +6,7 @@
 <div id="user-list">
 {{range .Users}}
 <article class="card" data-name="{{.Name}}" data-full-name="{{.FullName}}" data-email="{{.Email}}" data-role="{{.Role}}" data-uid="{{.UID}}" data-version="{{.Version}}" data-self="{{.Self}}">
-  <div class="row"><strong class="title">{{.Name}}{{if .Self}} (you){{end}}</strong><span class="tag">{{.Role}}</span></div>
+  <div class="row"><div class="row gap user-head"><img class="avatar" src="{{.Avatar}}" alt="" width="36" height="36"><strong class="title">{{.Name}}{{if .Self}} (you){{end}}</strong></div><span class="tag">{{.Role}}</span></div>
   {{if or .FullName .Email}}<div class="meta">{{.FullName}}{{if and .FullName .Email}} · {{end}}{{.Email}}</div>{{end}}
   <div class="meta">{{if lt .UID 0}}No local UID{{else}}Local UID on Garm server {{.UID}}{{end}} · {{.Passkeys}} passkey{{if ne .Passkeys 1}}s{{end}} · {{.Sessions}} active session{{if ne .Sessions 1}}s{{end}}</div>
   <div class="row gap user-actions">

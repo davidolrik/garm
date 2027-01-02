@@ -184,6 +184,7 @@ summary { cursor: pointer; }
 #key-list h2, #key-form h2 { overflow-wrap: anywhere; }
 
 .user-actions { margin-top: 14px; }
+.user-head { flex-wrap: nowrap; min-width: 0; }
 #user-editor, #user-link, #passkey-link, #client-connect {
   width: min(96vw, 28rem); padding: 18px; color: var(--text); background: var(--card);
   border: 1px solid var(--line); border-radius: var(--radius); overflow-wrap: anywhere;
