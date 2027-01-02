@@ -2,20 +2,30 @@
 go = "1.27.5"
 goreleaser = "latest"
 
+[tasks.help]
+alias = "default"
+description = "📚 Help"
+quiet = true
+run = '''
+cat ./assets/Garm-ASCII.ans
+echo
+mise tasks --local
+'''
+
 [tasks.build]
-description = "Build the static garm binary"
+description = "🛠️ Build the static garm binary"
 run = "CGO_ENABLED=0 go build -o garm ./cmd/garm"
 
 [tasks.snapshot]
-description = "Build release binaries locally with GoReleaser, without publishing"
+description = "🧪 Build release binaries locally with GoReleaser, without publishing"
 run = "goreleaser build --snapshot --clean"
 
 [tasks.publish]
-description = "Push commits and tags to GitHub, a vX.Y.Z tag starts a release"
+description = "📦 Push commits and tags to GitHub, a vX.Y.Z tag starts a release"
 run = ["git push", "git push --tags"]
 
 [tasks.install-user]
-description = "Install Garm in ~/.local/bin for the current user"
+description = "🛠️ Install Garm in ~/.local/bin for the current user"
 depends = ["build"]
 run = '''
 mkdir -p "$HOME/.local/bin"
@@ -23,19 +33,19 @@ install -m 0755 ./garm "$HOME/.local/bin/garm"
 '''
 
 [tasks.test]
-description = "Run all Go tests"
+description = "🛠️ Run all Go tests"
 run = "go test ./..."
 
 [tasks.vet]
-description = "Check Go packages for common mistakes"
+description = "🕵🏻‍♂️ Check Go packages for common mistakes"
 run = "go vet ./..."
 
 [tasks.fmt]
-description = "Format Go source files"
+description = "📝 Format Go source files"
 run = "go fmt ./..."
 
 [tasks.fmt-check]
-description = "List unformatted Go files and fail if any need formatting"
+description = "🔍 List unformatted Go files and fail if any need formatting"
 run = '''
 files=$(gofmt -l cmd internal) || exit 1
 if [ -n "$files" ]; then
@@ -45,19 +55,19 @@ fi
 '''
 
 [tasks.check]
-description = "Check formatting, run vet and test all packages"
+description = "📋 Check formatting, run vet and test all packages"
 depends = ["fmt-check", "vet", "test"]
 
 [tasks.tidy]
-description = "Update go.mod and go.sum"
+description = "🧼 Update go.mod and go.sum"
 run = "go mod tidy"
 
 [tasks.clean]
-description = "Remove the local garm binary"
+description = "🧹Remove the local garm binary"
 run = "rm -f ./garm"
 
 [tasks.dev]
-description = "Build and serve Garm on http://localhost:8080 with local test data"
+description = "🚀 Build and serve Garm on http://localhost:8080 with local test data"
 depends = ["build"]
 run = '''
 set -eu
