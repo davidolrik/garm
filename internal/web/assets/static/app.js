@@ -438,6 +438,9 @@
     'host-trust'(el) {
       trustForm.reset();
       trustForm.dataset.fp = el.dataset.fp;
+      // The name is the client's word for where it was connecting: a starting point to check.
+      trustForm.elements.host.value = el.dataset.host || '';
+      document.getElementById('trust-hint').hidden = !el.dataset.host;
       document.getElementById('trust-type').textContent = el.dataset.type;
       document.getElementById('trust-fp').textContent = el.dataset.fp;
       trustError.hidden = true;

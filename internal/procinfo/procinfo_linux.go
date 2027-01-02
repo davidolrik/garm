@@ -51,6 +51,14 @@ func stat(pid int) (name string, ppid int, err error) {
 	return name, ppid, err
 }
 
+func args(pid int) []string {
+	b, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+	if err != nil || len(b) == 0 {
+		return nil
+	}
+	return strings.Split(strings.TrimSuffix(string(b), "\x00"), "\x00")
+}
+
 func cwd(pid int) string {
 	d, err := os.Readlink(fmt.Sprintf("/proc/%d/cwd", pid))
 	if err != nil {

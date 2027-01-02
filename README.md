@@ -366,6 +366,14 @@ confirmation. Entries from the configured `known_hosts` file are read-only.
 If the audit log shows `unknown host SHA256:…`, Garm received a verified
 host key but has no name for it. Use the exact hostname from your rule.
 
+The log keeps that key, so admins can also name it from the web app's
+**Log**: choose **Trust this host key** on the entry, check the
+fingerprint and confirm with a passkey. This works for hosts the daemon
+cannot reach, such as ones behind a jump host. `garm connect` tells Garm
+which name ssh resolved for the destination, and the dialog starts from
+it. That name is the client's own claim: no rule matches on it, and it
+only counts once an admin has confirmed it.
+
 ```sh
 garm hosts add nas.example.org -p 2222
 garm hosts list

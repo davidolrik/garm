@@ -103,7 +103,7 @@ func TestTrustHostKeyFromLog(t *testing.T) {
 			HostPublicKey: line, Decision: "deny", DecidedBy: "policy"})
 	}
 	const begin = "/api/hosts/begin"
-	button := `data-action="host-trust" data-fp="` + fp + `" data-type="ssh-ed25519"`
+	button := `data-action="host-trust" data-fp="` + fp + `" data-type="ssh-ed25519" data-host=""`
 	logPage := func(cookie string) string {
 		_, b, _ := st.do("GET", "/log", cookie, nil)
 		return html.UnescapeString(string(b))
@@ -155,6 +155,23 @@ func TestTrustHostKeyFromLog(t *testing.T) {
 	}
 	if code, _, _ := st.do("POST", begin, p.cookie, trust); code != 409 {
 		t.Errorf("trusting the same key and name twice: %d", code)
+	}
+
+	// When the client said which host it was connecting to, the dialog starts
+	// from that name and the log shows it as the client's word.
+	hinted, _, _ := ed25519.GenerateKey(rand.Reader)
+	hintedPub, _ := ssh.NewPublicKey(hinted)
+	hintedFP := ssh.FingerprintSHA256(hintedPub)
+	st.d.Audit.Append(audit.Entry{Event: "sign", User: "admin", Host: "unknown host " + hintedFP, HostKey: hintedFP, HostHint: "zero.test",
+		HostPublicKey: strings.TrimSpace(string(ssh.MarshalAuthorizedKey(hintedPub))), Decision: "deny", DecidedBy: "policy"})
+	page := logPage(p.cookie)
+	for _, want := range []string{
+		`data-action="host-trust" data-fp="` + hintedFP + `" data-type="ssh-ed25519" data-host="zero.test"`,
+		`client says zero.test`, `<p class="meta" id="trust-hint" hidden>`,
+	} {
+		if !strings.Contains(page, want) {
+			t.Errorf("log page lacks %s", want)
+		}
 	}
 
 	// An entry whose key does not match its fingerprint is not usable.

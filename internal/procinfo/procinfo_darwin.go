@@ -3,6 +3,8 @@
 package procinfo
 
 import (
+	"bytes"
+	"encoding/binary"
 	"fmt"
 	"net"
 	"os/exec"
@@ -46,6 +48,32 @@ func stat(pid int) (name string, ppid int, err error) {
 	}
 	ppid, err = strconv.Atoi(strings.TrimSpace(f[0]))
 	return filepath.Base(strings.TrimSpace(f[1])), ppid, err
+}
+
+// args reads kern.procargs2: the argument count, the executable path padded
+// with NULs, then the arguments, each ending in a NUL.
+func args(pid int) []string {
+	b, err := unix.SysctlRaw("kern.procargs2", pid)
+	if err != nil || len(b) < 4 {
+		return nil
+	}
+	argc := int(binary.NativeEndian.Uint32(b))
+	b = b[4:]
+	end := bytes.IndexByte(b, 0)
+	if end < 0 {
+		return nil
+	}
+	b = bytes.TrimLeft(b[end:], "\x00")
+	var out []string
+	for len(out) < argc {
+		end := bytes.IndexByte(b, 0)
+		if end < 0 {
+			return nil
+		}
+		out = append(out, string(b[:end]))
+		b = b[end+1:]
+	}
+	return out
 }
 
 func cwd(pid int) string { return "" }

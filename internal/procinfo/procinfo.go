@@ -42,6 +42,15 @@ func Cwd(pid int) string {
 	return cwd(pid)
 }
 
+// Args is the command line of pid, or nil when it cannot be read, as for a
+// process of another user.
+func Args(pid int) []string {
+	if pid <= 1 {
+		return nil
+	}
+	return args(pid)
+}
+
 // Hungup reports whether the peer has closed the connection, without
 // consuming anything from it.
 func Hungup(c *net.UnixConn) bool {

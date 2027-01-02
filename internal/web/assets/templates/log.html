@@ -18,8 +18,9 @@
       <br>{{if .Kind}}{{.Kind}}{{else}}{{.Event}}{{end}}{{if .Namespace}}/{{.Namespace}}{{end}}{{if .RemoteUser}} · {{.RemoteUser}}@{{end}}{{if .Host}}{{if not .RemoteUser}} · {{end}}{{.Host}}{{end}}{{if .Key}} · {{.Key}}{{end}}
       {{if .Client}} · Client {{.Client}}{{end}}
       {{if .Session}}<br><span class="muted">{{.Session}}{{if .Process}} · {{chain .Process}}{{end}}{{if .Rule}} · rule {{.Rule}}{{end}}</span>{{end}}
+      {{if .HostHint}}<br><span class="muted">client says {{.HostHint}}</span>{{end}}
       {{if .Detail}}<br><span class="muted">{{.Detail}}</span>{{end}}
-      {{if and $.User.Admin .HostPublicKey (not (index $.Trusted .HostKey))}}<br><button class="btn" data-action="host-trust" data-fp="{{.HostKey}}" data-type="{{keyType .HostPublicKey}}">Trust this host key</button>{{end}}
+      {{if and $.User.Admin .HostPublicKey (not (index $.Trusted .HostKey))}}<br><button class="btn" data-action="host-trust" data-fp="{{.HostKey}}" data-type="{{keyType .HostPublicKey}}" data-host="{{.HostHint}}">Trust this host key</button>{{end}}
     </span>
   </li>
 {{end}}
@@ -33,6 +34,7 @@
   <div class="mono fingerprint" id="trust-fp"></div>
   <p>A host proved it holds this key during a connection from a Garm session, but Garm does not know its name. Compare the fingerprint with <code>ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub</code> on the host before trusting it for all Garm users.</p>
   <label class="field">Hostname or IP<input name="host" required maxlength="253" placeholder="nas.example.org" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+  <p class="meta" id="trust-hint" hidden>The client says it was connecting to this name. Garm cannot verify that, so check it is the host you expect.</p>
   <p class="warn" id="trust-error" role="alert" hidden></p>
   <div class="row gap">
     <button class="btn primary" data-action="host-trust-save">Trust with passkey</button>

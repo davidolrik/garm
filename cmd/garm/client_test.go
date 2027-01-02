@@ -20,6 +20,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 	"golang.org/x/crypto/ssh/knownhosts"
 
+	"go.olrik.dev/garm/internal/audit"
 	"go.olrik.dev/garm/internal/config"
 	"go.olrik.dev/garm/internal/control"
 	"go.olrik.dev/garm/internal/daemon"
@@ -205,6 +206,37 @@ Host *
 			t.Fatal(err)
 		}
 		waitEnd()
+		// The relay tells Garm what this machine knows. For a host Garm has no
+		// name for, the log then holds the name ssh resolved from its
+		// configuration and the process that asked, next to the proven key.
+		keys, err := d.Store.Keys(owner.ID)
+		if err != nil || len(keys) != 1 {
+			t.Fatalf("remote keys: %v %v", keys, err)
+		}
+		remotePub, _, _, _, _ := ssh.ParseAuthorizedKey([]byte(keys[0].PublicKey))
+		target := testutil.StartSSHD(t, dir, remotePub)
+		if err := os.WriteFile(dir+"/target_config", []byte("Host target\n  HostName 127.0.0.1\n  Port "+target.Port+"\n  HostKeyAlias target.example.org\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir+"/target_known", []byte(knownhosts.Line([]string{"target.example.org"}, target.HostKey)+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		toTarget := append(append([]string{"garm-direct"}, base[1:6]...), "ssh", "-F", dir+"/target_config",
+			"-o", "IdentityAgent=SSH_AUTH_SOCK", "-o", "IdentityFile=/dev/null", "-o", "UserKnownHostsFile="+dir+"/target_known",
+			"-o", "GlobalKnownHostsFile=/dev/null", "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=yes",
+			"-o", "PreferredAuthentications=publickey", "-o", "ControlPath=none", "root@target", "true")
+		if err := connectCmd(toTarget); err == nil {
+			t.Fatal("login to a host without a name was signed")
+		}
+		waitEnd()
+		unnamed := d.Audit.Tail(0, func(e audit.Entry) bool { return e.Event == "sign" && e.HostPublicKey != "" })
+		if len(unnamed) == 0 {
+			t.Fatal("no audit entry for the host without a name")
+		}
+		if e := unnamed[len(unnamed)-1]; e.HostHint != "target.example.org" || len(e.Process) == 0 || e.Process[0] != "ssh" ||
+			e.Client != "marklar" || e.HostKey != ssh.FingerprintSHA256(target.HostKey) {
+			t.Fatalf("audit for the host without a name: %+v", e)
+		}
 		// ssh and the server explain a failure on standard error.
 		stderr := func(cmd func([]string) error, args []string) (string, error) {
 			t.Helper()

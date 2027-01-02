@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -21,6 +22,7 @@ import (
 	"go.olrik.dev/garm/internal/config"
 	"go.olrik.dev/garm/internal/control"
 	"go.olrik.dev/garm/internal/daemon"
+	"go.olrik.dev/garm/internal/sshwire"
 	"go.olrik.dev/garm/internal/store"
 	"go.olrik.dev/garm/internal/testutil"
 )
@@ -821,5 +823,76 @@ func TestUnknownHostKeyIsRecorded(t *testing.T) {
 	}
 	if a := e.last(); a.Host != "git.test" || a.HostPublicKey != "" {
 		t.Fatalf("audit for a named host: %+v", a)
+	}
+}
+
+func TestClientContextIsOnlyAHint(t *testing.T) {
+	e := start(t, gitPolicy, "agent-forgejo")
+	srv := testutil.StartSSHD(t, e.dir)
+	sock := e.session("claude", "1h")
+	key := e.keys["agent-forgejo"]
+	sid := bytes.Repeat([]byte{0x42}, 32)
+	said := sshwire.ClientContext{Host: "git.test", Process: []string{"claimed"}, Cwd: "/claimed"}.Marshal()
+	sign := func(forwarded bool, context []byte) error {
+		conn, err := net.Dial("unix", sock)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		c := agent.NewClient(conn)
+		if context != nil {
+			if _, err := c.Extension(sshwire.ClientContextExt, context); err != nil {
+				t.Fatal("client context refused:", err)
+			}
+		}
+		if _, err := c.Extension("session-bind@openssh.com", bind(t, srv.Signer, sid, forwarded)); err != nil {
+			t.Fatal(err)
+		}
+		_, err = c.Sign(key, userauth(sid, "git", key))
+		return err
+	}
+
+	// The client names the host a rule would allow. Saying so changes nothing:
+	// the request is still refused, and the name is only noted for the admin.
+	// On a local socket the daemon sees the process itself and keeps its own view.
+	if sign(false, said) == nil {
+		t.Fatal("a claimed host name matched a host rule")
+	}
+	if a := e.last(); a.HostHint != "git.test" || !strings.HasPrefix(a.Host, "unknown host ") || slices.Contains(a.Process, "claimed") {
+		t.Fatalf("audit with a client context: %+v", a)
+	}
+
+	// No context, no hint. A forwarded request comes from another machine than
+	// the one that named the host, so its hint is dropped.
+	sign(false, nil)
+	if a := e.last(); a.HostHint != "" {
+		t.Errorf("hint without a context: %q", a.HostHint)
+	}
+	sign(true, said)
+	if a := e.last(); a.HostHint != "" || !a.Forwarded {
+		t.Errorf("forwarded request kept the hint: %+v", a)
+	}
+
+	// A named host needs no hint, and a context that does not parse is
+	// refused without ending the connection's standing.
+	e.trust("git.test", srv)
+	if err := sign(false, said); err != nil {
+		t.Fatal("request to a named host was refused")
+	}
+	if a := e.last(); a.HostHint != "" {
+		t.Errorf("hint for a named host: %q", a.HostHint)
+	}
+	conn, err := net.Dial("unix", sock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	c := agent.NewClient(conn)
+	if _, err := c.Extension(sshwire.ClientContextExt, []byte("not json")); err == nil {
+		t.Error("malformed client context accepted")
+	}
+	c.Extension("session-bind@openssh.com", bind(t, srv.Signer, sid, false))
+	if _, err := c.Sign(key, userauth(sid, "git", key)); err != nil {
+		t.Error("a malformed client context poisoned the connection")
 	}
 }

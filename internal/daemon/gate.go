@@ -30,6 +30,10 @@ type gate struct {
 	conn       *net.UnixConn
 	peer       procinfo.Peer
 
+	// What a Garm client said about the requester. It is unverified, so it is
+	// shown to people and never handed to the policy.
+	client sshwire.ClientContext
+
 	bindings []sshwire.Binding
 	poisoned bool // a session-bind failed to verify; trust nothing after it
 }
@@ -61,8 +65,14 @@ func (g *gate) Sign(key ssh.PublicKey, data []byte) (*ssh.Signature, error) {
 
 func (g *gate) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.SignatureFlags) (*ssh.Signature, error) {
 	chain := procinfo.Chain(g.peer.PID)
+	// Without a local peer the daemon sees no process. Show what the client
+	// reported instead, and keep the policy on what the daemon saw itself.
+	shown, cwd := chain, procinfo.Cwd(g.peer.PID)
+	if g.peer.PID == 0 {
+		shown, cwd = g.client.Process, g.client.Cwd
+	}
 	e := audit.Entry{Event: "sign", Client: g.sess.Client, ClientFP: g.sess.ClientFP, User: g.sess.Owner, Session: g.sess.Name, PID: g.peer.PID,
-		Process: chain, KeyFP: ssh.FingerprintSHA256(key), Decision: "deny", DecidedBy: "error"}
+		Process: shown, KeyFP: ssh.FingerprintSHA256(key), Decision: "deny", DecidedBy: "error"}
 	deny := func(by, detail string) (*ssh.Signature, error) {
 		e.Decision, e.DecidedBy, e.Detail = "deny", by, detail
 		g.d.Audit.Append(e)
@@ -114,6 +124,11 @@ func (g *gate) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.Signatu
 		} else {
 			hostLabel = "unknown host " + hostFP
 			e.HostPublicKey = strings.TrimSpace(string(ssh.MarshalAuthorizedKey(dest.HostKey)))
+			// A forwarded request comes from another machine than the client
+			// that named its own destination.
+			if !dest.Forwarded {
+				e.HostHint = g.client.Host
+			}
 		}
 		e.Host = hostLabel
 	}
@@ -151,7 +166,7 @@ func (g *gate) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.Signatu
 			Type: "sign", Client: g.sess.Client, Owner: g.sess.Owner, Approvers: dec.Approvers,
 			Session: g.sess.Name, SessionID: g.sess.ID, Kind: info.Kind, Host: hostLabel,
 			RemoteUser: info.RemoteUser, Key: k.Name, KeyFP: e.KeyFP, Namespace: info.Namespace,
-			Process: chain, Cwd: procinfo.Cwd(g.peer.PID), Rule: e.Rule, Forwarded: dest.Forwarded,
+			Process: shown, Cwd: cwd, Rule: e.Rule, Forwarded: dest.Forwarded,
 			GrantScope: scope, GrantTTL: dec.GrantTTL,
 		}
 		p.Title = title(p)
@@ -247,6 +262,14 @@ func title(p approval.Pending) string {
 }
 
 func (g *gate) Extension(extType string, contents []byte) ([]byte, error) {
+	if extType == sshwire.ClientContextExt {
+		c, err := sshwire.ParseClientContext(contents)
+		if err != nil {
+			return nil, errRefused
+		}
+		g.client = c
+		return nil, nil
+	}
 	if extType != sshwire.SessionBindExt {
 		return nil, agent.ErrExtensionUnsupported
 	}

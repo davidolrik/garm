@@ -39,6 +39,9 @@ type Entry struct {
 	// format, so an admin can name it later. A fingerprint cannot be turned
 	// back into a key.
 	HostPublicKey string `json:"host_public_key,omitempty"`
+	// The name the client says it was connecting to when the host has none.
+	// Unverified: a suggestion for the admin naming the key.
+	HostHint string `json:"host_hint,omitempty"`
 }
 
 type Log struct {

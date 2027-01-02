@@ -131,7 +131,18 @@ func connectSSH(o remoteOptions, path string, req control.SSHSession, cmdline []
 	if o.knownHosts != "" {
 		args = append(args, "-o", "UserKnownHostsFile="+sshPath(o.knownHosts))
 	}
-	args = append(args, "-L", path+":"+control.SSHAgentPath, "--", o.host)
+	// ssh forwards the agent to a socket of our own, and the relay serves the
+	// path programs use, so it can tell Garm who is asking.
+	forwarded := filepath.Join(dir, "forwarded")
+	local, err := net.Listen("unix", path)
+	if err != nil {
+		return err
+	}
+	defer local.Close()
+	if err = os.Chmod(path, 0600); err != nil {
+		return err
+	}
+	args = append(args, "-L", forwarded+":"+control.SSHAgentPath, "--", o.host)
 	ssh := exec.Command("ssh", append(args, req.Command()...)...)
 	ssh.Stderr = os.Stderr
 	out, err := ssh.StdoutPipe()
@@ -164,6 +175,7 @@ func connectSSH(o remoteOptions, path string, req control.SSHSession, cmdline []
 		}
 		return exit
 	}
+	go relay(local, forwarded, describeRequester)
 	if len(cmdline) > 0 {
 		return runWith(cmdline, path, nil)
 	}
