@@ -558,3 +558,43 @@ func TestGonePushSubscriptionIsDropped(t *testing.T) {
 		t.Error("a subscription the push service reported gone was kept")
 	}
 }
+
+func TestTabBar(t *testing.T) {
+	st := newSite(t)
+	david, _ := st.d.Store.AddUser("david", store.RoleAdmin, -1)
+	p := st.enroll(david)
+
+	// Every tab pairs a decorative icon with its label.
+	_, body, _ := st.do("GET", "/", p.cookie, nil)
+	_, nav, ok := strings.Cut(string(body), `<nav class="tabs">`)
+	if !ok {
+		t.Fatal("signed-in page has no tab bar")
+	}
+	nav, _, _ = strings.Cut(nav, "</nav>")
+	tabs := strings.Split(nav, "<a ")[1:]
+	labels := []string{"Pending", "Sessions", "Log", "Settings"}
+	if len(tabs) != len(labels) {
+		t.Fatalf("tab bar has %d tabs, want %d", len(tabs), len(labels))
+	}
+	for i, label := range labels {
+		if !strings.Contains(tabs[i], `<svg aria-hidden="true"`) || !strings.Contains(tabs[i], "<span>"+label+"</span>") {
+			t.Errorf("tab %q lacks an icon or label: %s", label, tabs[i])
+		}
+	}
+
+	// The bar keeps its touch targets out of rounded screen and window corners,
+	// also where the platform reports no safe area.
+	code, css, _ := st.do("GET", "/static/style.css", "", nil)
+	if code != 200 {
+		t.Fatalf("stylesheet answered %d", code)
+	}
+	for _, want := range []string{
+		"--tabs-bottom: max(16px, env(safe-area-inset-bottom));",
+		"--tabs-side: max(16px, env(safe-area-inset-left), env(safe-area-inset-right));",
+		"padding: 0 var(--tabs-side) var(--tabs-bottom);",
+	} {
+		if !strings.Contains(string(css), want) {
+			t.Errorf("stylesheet lacks %q", want)
+		}
+	}
+}

@@ -24,10 +24,10 @@
 </main>
 {{if .User}}
 <nav class="tabs">
-  <a href="/" {{if or (eq .Page "pending") (eq .Page "request")}}class="on"{{end}}>Pending<span id="badge" class="badge"{{if not .PendingCount}} hidden{{end}}>{{.PendingCount}}</span></a>
-  <a href="/sessions" {{if eq .Page "sessions"}}class="on"{{end}}>Sessions</a>
-  <a href="/log" {{if eq .Page "log"}}class="on"{{end}}>Log</a>
-  <a href="/settings" {{if or (eq .Page "settings") (eq .Page "hosts") (eq .Page "rules") (eq .Page "keys") (eq .Page "users") (eq .Page "passkeys") (eq .Page "clients")}}class="on"{{end}}>Settings</a>
+  <a href="/" {{if or (eq .Page "pending") (eq .Page "request")}}class="on"{{end}}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>Pending</span><span id="badge" class="badge"{{if not .PendingCount}} hidden{{end}}>{{.PendingCount}}</span></a>
+  <a href="/sessions" {{if eq .Page "sessions"}}class="on"{{end}}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="m7 9 3 3-3 3m6 0h4"/></svg><span>Sessions</span></a>
+  <a href="/log" {{if eq .Page "log"}}class="on"{{end}}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/></svg><span>Log</span></a>
+  <a href="/settings" {{if or (eq .Page "settings") (eq .Page "hosts") (eq .Page "rules") (eq .Page "keys") (eq .Page "users") (eq .Page "passkeys") (eq .Page "clients")}}class="on"{{end}}><svg aria-hidden="true" viewBox="0 0 24 24" width="24" height="24"><path d="M4 7h8m6 0h2M4 17h2m6 0h8"/><circle cx="15" cy="7" r="3"/><circle cx="9" cy="17" r="3"/></svg><span>Settings</span></a>
 </nav>
 {{end}}
 <script src="/static/app.js"></script>
