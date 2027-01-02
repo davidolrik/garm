@@ -6,9 +6,12 @@ import (
 	"bufio"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"go.olrik.dev/garm/internal/audit"
@@ -172,4 +175,48 @@ type SSHSession struct {
 	Existing  bool
 }
 
-const SSHSessionRequest = "session@garm.olrik.dev"
+// A stock OpenSSH client is enough to reach the embedded server. The session
+// options travel as the remote command, each agent connection is a Unix
+// socket forward to SSHAgentPath, and SSHReady is the line confirming the
+// session.
+const (
+	SSHAgentPath = "/garm/agent"
+	SSHReady     = "ready"
+)
+
+// Command is the remote command asking for s.
+func (s SSHSession) Command() []string {
+	cmd := []string{"session", "--name", s.Name}
+	if s.TTL != "" {
+		cmd = append(cmd, "--ttl", s.TTL)
+	}
+	if len(s.Keys) > 0 {
+		cmd = append(cmd, "--keys", strings.Join(s.Keys, ","))
+	}
+	if s.Existing {
+		cmd = append(cmd, "--existing")
+	}
+	return cmd
+}
+
+// ParseSSHCommand reads a command in the form Command builds. Names, key
+// names and lifetimes never contain spaces, so words need no quoting.
+func ParseSSHCommand(cmd string) (SSHSession, error) {
+	var s SSHSession
+	words := strings.Fields(cmd)
+	fs := flag.NewFlagSet("session", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	fs.StringVar(&s.Name, "name", "", "")
+	fs.StringVar(&s.TTL, "ttl", "", "")
+	keys := fs.String("keys", "", "")
+	fs.BoolVar(&s.Existing, "existing", false, "")
+	if len(words) == 0 || words[0] != "session" || fs.Parse(words[1:]) != nil || fs.NArg() != 0 || s.Name == "" {
+		return s, errors.New("usage: session --name N [--ttl 4h] [--keys a,b] [--existing]")
+	}
+	for k := range strings.SplitSeq(*keys, ",") {
+		if k != "" {
+			s.Keys = append(s.Keys, k)
+		}
+	}
+	return s, nil
+}

@@ -138,8 +138,9 @@ The environment overrides are `GARM_SSH_LISTEN` and `GARM_SSH_HOST_KEY`.
 On first start Garm generates an Ed25519 host key under `state_dir` unless
 the configured file already exists. Keep this file across deployments.
 The daemon logs its fingerprint and shows it in **Settings → Registered
-clients**. The listener supports only Garm sessions and agent channels.
-It provides no shell, file transfer, command execution or port forwarding.
+clients**. The listener accepts a stock OpenSSH client, and serves only the
+`session` command and a socket forward to that session's agent. It provides
+no shell, file transfer, other commands or port forwarding.
 
 **Migrating from the old transport:** update the daemon and runners together.
 Existing client registrations still work. Remove the old `garm tunnel`
@@ -147,6 +148,11 @@ forced-command lines from the Garm host's `authorized_keys` and drop
 `--remote-garm` from invocations. The embedded server has its own host key
 and port. No changes to the host's sshd are needed. Keep `garm login`
 entries on agent runners if you use automatic sessions.
+
+**Clients connect with OpenSSH:** a daemon and a `garm` client from before
+this change cannot talk to one from after it, so update them together.
+Drop `--host-key` from `garm connect` and `garm login` invocations and
+accept the host key through ssh instead.
 
 ### Workstation setup
 
@@ -170,19 +176,54 @@ Names are unique per owner. Each public key belongs to one client.
 garm connect garm.example.org --name claude --ttl 4h -- claude
 ```
 
-On first use, compare the SSH host fingerprint with the one in Registered
-clients before accepting it. Garm saves the key to `~/.ssh/known_hosts`
-and rejects changes. Use `--known-hosts FILE` for another file. For an
-unattended first connection, supply the verified `--host-key SHA256:…`
-fingerprint as an explicit pin instead of looking up the key in that file.
+`garm connect` runs your `ssh` to make the connection, so Garm is reachable
+wherever ssh is. Host aliases, `ProxyJump` chains, `ProxyCommand` and the
+rest of `~/.ssh/config` apply as usual.
 
-The default port is 2222. Use `--port` or `HOST:PORT` to change it.
-Garm reads an unencrypted private key directly, defaulting to
-`~/.ssh/garm-client`, and never asks 1Password to authenticate the runner.
-Use `--client-key FILE` to select a different file. For SSH aliases Garm
-uses `ssh -G` to read HostName, nonstandard Port, IdentityFile and
-UserKnownHostsFile. The connection is direct, without OpenSSH jumps or
-forwarding.
+Host keys are OpenSSH's to check. On first use ssh asks you to trust the
+Garm host, and each jump host it has not seen. Compare the Garm fingerprint
+with the one in Registered clients before accepting it. ssh saves the key
+to your `known_hosts` and rejects changes. Use `--known-hosts FILE` for
+another file. ssh cannot ask without a terminal, so on a runner that will
+connect unattended, make the first connection yourself or pass
+`--accept-new-host-key`. With that flag ssh saves the key of any host it has
+not seen before without asking, for Garm and for each jump on the way, and
+still rejects a key that changed. Nobody compares the fingerprint then, so
+use it on networks you trust for that first connection.
+
+The default port is 2222. Use `--port`, `HOST:PORT` or a `Port` in your SSH
+configuration to change it. A configured port 22 counts as unset, so pass
+`--port 22` for a daemon that really listens there.
+
+The runner authenticates with a key file, defaulting to
+`~/.ssh/garm-client`. Use `--client-key FILE` to select a different file.
+Garm overrides these options for the Garm host and for every jump on the
+way to it, whatever your configuration says.
+
+- `IdentityAgent none` and `ForwardAgent no`: ssh never asks 1Password or
+  any other agent, and forwards none.
+- `IdentitiesOnly yes`: ssh offers the client key first, then any key file
+  your configuration names for that host.
+- `ControlMaster no`: ssh reuses a shared connection that is already open,
+  such as yours to a first jump host, and never opens one for others to
+  reuse.
+
+A jump host that no open connection covers must therefore accept the
+client key. Limit the key to tunnelling in that account's
+`authorized_keys`, naming the next hop.
+
+```text
+restrict,port-forwarding,permitopen="garm.example.org:2222" ssh-ed25519 AAAA... garm-client
+```
+
+A `ProxyCommand` runs as written. If it starts its own ssh, that ssh
+follows your configuration and not the overrides above.
+
+Without `garm`, plain ssh gives the same session. It ends when ssh exits.
+
+```sh
+ssh -p 2222 -i ~/.ssh/garm-client -L /tmp/claude.sock:/garm/agent garm.example.org session --name claude --ttl 4h
+```
 
 Each connection carries concurrent agent requests. Session creation
 and signing follow the same approval policy as local non-operator requests.
@@ -240,7 +281,7 @@ ssh -S none -o IdentitiesOnly=yes -i ~/.ssh/id_claude david@dev01 'echo "$SSH_AU
 
 Each shell or command gets a unique session such as `claude-<random>`.
 Replace `garm-host` with the daemon hostname. Verify its host key as the
-runner account before automatic use, or add `--host-key SHA256:…`. Omit `--host garm-host` only if the
+runner account before automatic use, or add `--accept-new-host-key`. Omit `--host garm-host` only if the
 account uses a local daemon and has access to its control socket.
 Keep the development host’s Garm login key separate
 from the incoming agent key and avoid recursive forced commands.

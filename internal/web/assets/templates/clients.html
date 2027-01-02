@@ -11,7 +11,7 @@
   <button class="btn" data-action="client-copy">Copy fingerprint</button>
 </article>
 {{else}}<p class="meta">Remote connections are off. Set <code>ssh.listen</code> in garm.toml and restart the daemon to enable them.</p>{{end}}
-<form class="card" id="client-form" method="post" data-port="{{.SSHPort}}" data-pin="{{.SSHKey}}">
+<form class="card" id="client-form" method="post" data-port="{{.SSHPort}}">
   <h2>Register a client</h2>
   <label class="field">Session owner<select name="owner">{{range .Users}}<option value="{{.Name}}" {{if eq .Name $.Owner}}selected{{end}}>{{.Name}}</option>{{end}}</select></label>
   <label class="field">Client name<input name="clientName" required maxlength="64" placeholder="marklar" autocapitalize="none" spellcheck="false"></label>
@@ -33,7 +33,7 @@
 </div>
 <dialog id="client-connect" aria-labelledby="client-connect-title">
   <h2 id="client-connect-title">Connect <span id="client-connect-name"></span></h2>
-  <p>Run this on the client. It pins this server's host key and uses <code>~/.ssh/garm-client</code> unless you pass <code>--client-key</code>. Replace the session name and command as needed.</p>
+  <p>Run this on the client. On first use ssh asks you to trust this server's host key. Compare it with the fingerprint above before you accept. The command uses <code>~/.ssh/garm-client</code> unless you pass <code>--client-key</code>. Replace the session name and command as needed.</p>
   <textarea readonly rows="4" class="mono" aria-label="garm connect command" id="client-connect-cmd"></textarea>
   <div class="row gap user-actions">
     <button class="btn primary" data-action="client-connect-copy">Copy command</button>

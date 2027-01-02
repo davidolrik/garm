@@ -31,6 +31,7 @@ type SSHD struct {
 
 // StartSSHD serves on 127.0.0.1 and accepts the given public keys for any
 // user name. "exec" requests run through sh in dir, which is what git needs.
+// TCP forwards are connected, so the server also works as a jump host.
 func StartSSHD(t testing.TB, dir string, authorized ...ssh.PublicKey) *SSHD {
 	t.Helper()
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -89,6 +90,10 @@ func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, dir string) {
 	s.mu.Unlock()
 	go ssh.DiscardRequests(reqs)
 	for nc := range chans {
+		if nc.ChannelType() == "direct-tcpip" {
+			go jump(nc)
+			continue
+		}
 		if nc.ChannelType() != "session" {
 			nc.Reject(ssh.UnknownChannelType, "no")
 			continue
@@ -121,6 +126,35 @@ func (s *SSHD) serve(c net.Conn, cfg *ssh.ServerConfig, dir string) {
 			}
 		}()
 	}
+}
+
+// jump connects a forwarded channel to its destination, which is all a
+// ProxyJump through this server needs.
+func jump(nc ssh.NewChannel) {
+	var dest struct {
+		Host       string
+		Port       uint32
+		Origin     string
+		OriginPort uint32
+	}
+	if ssh.Unmarshal(nc.ExtraData(), &dest) != nil {
+		nc.Reject(ssh.ConnectionFailed, "bad destination")
+		return
+	}
+	c, err := net.Dial("tcp", net.JoinHostPort(dest.Host, fmt.Sprint(dest.Port)))
+	if err != nil {
+		nc.Reject(ssh.ConnectionFailed, err.Error())
+		return
+	}
+	defer c.Close()
+	ch, reqs, err := nc.Accept()
+	if err != nil {
+		return
+	}
+	defer ch.Close()
+	go ssh.DiscardRequests(reqs)
+	go func() { io.Copy(ch, c); ch.Close() }()
+	io.Copy(c, ch)
 }
 
 // ClientKnownHosts writes a known_hosts file the ssh client can use to

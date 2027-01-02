@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/json"
 	"encoding/pem"
 	"errors"
 	"fmt"
@@ -130,33 +129,66 @@ func (l *sshListener) stop() {
 	<-l.done
 }
 
-func (d *Daemon) remoteSession(parent context.Context, conn net.Conn, server *ssh.ServerConn, chans <-chan ssh.NewChannel, requests <-chan *ssh.Request) {
-	var req *ssh.Request
-	select {
-	case ch := <-chans:
-		if ch != nil {
+// sessionCommand waits for the one command a connection may run and returns
+// the session channel it arrived on.
+func sessionCommand(server *ssh.ServerConn, chans <-chan ssh.NewChannel) (ssh.Channel, control.SSHSession, bool) {
+	for ch := range chans {
+		if ch.ChannelType() != "session" {
 			ch.Reject(ssh.Prohibited, "Garm sessions only")
+			continue
 		}
-		return
-	case req = <-requests:
-		if req == nil {
-			return
+		stream, reqs, err := ch.Accept()
+		if err != nil {
+			break
 		}
+		for req := range reqs {
+			if req.Type != "exec" {
+				// OpenSSH may precede the command with environment requests.
+				req.Reply(false, nil)
+				continue
+			}
+			var exec struct{ Cmd string }
+			ssh.Unmarshal(req.Payload, &exec)
+			req.Reply(true, nil)
+			// The session lives as long as its channel.
+			go func() {
+				ssh.DiscardRequests(reqs)
+				server.Close()
+			}()
+			opts, err := control.ParseSSHCommand(exec.Cmd)
+			if err != nil {
+				refuse(stream, err)
+				break
+			}
+			return stream, opts, true
+		}
+		break
 	}
-	var opts control.SSHSession
-	if req.Type != control.SSHSessionRequest || !req.WantReply || len(req.Payload) > 65536 || json.Unmarshal(req.Payload, &opts) != nil {
-		req.Reply(false, nil)
+	return nil, control.SSHSession{}, false
+}
+
+// refuse reports err the way a failed remote command does.
+func refuse(stream ssh.Channel, err error) {
+	fmt.Fprintf(stream.Stderr(), "Garm session refused: %v\n", err)
+	stream.SendRequest("exit-status", false, ssh.Marshal(struct{ Code uint32 }{1}))
+	stream.Close()
+}
+
+func (d *Daemon) remoteSession(parent context.Context, conn net.Conn, server *ssh.ServerConn, chans <-chan ssh.NewChannel, requests <-chan *ssh.Request) {
+	// Nothing is negotiated connection-wide. Keepalives only need an answer.
+	go ssh.DiscardRequests(requests)
+	stream, opts, ok := sessionCommand(server, chans)
+	if !ok {
 		return
 	}
 	conn.SetDeadline(time.Time{})
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	go func() { server.Wait(); cancel() }()
-	go ssh.DiscardRequests(requests)
 	fp := server.Permissions.Extensions["fingerprint"]
 	s, err := d.openRemote(ctx, fp, opts)
 	if err != nil {
-		req.Reply(false, []byte(err.Error()))
+		refuse(stream, err)
 		return
 	}
 	if !opts.Existing {
@@ -172,10 +204,10 @@ func (d *Daemon) remoteSession(parent context.Context, conn net.Conn, server *ss
 		return
 	}
 	defer func() { d.mu.Lock(); delete(l.conns, conn); d.mu.Unlock() }()
-	if req.Reply(true, nil) != nil {
+	if _, err := fmt.Fprintln(stream, control.SSHReady); err != nil {
 		return
 	}
-	serveChannels(&gate{d: d, sess: s}, chans)
+	serveChannels(&gate{d: d, sess: s}, chans, agentForward)
 }
 
 func (d *Daemon) openRemote(ctx context.Context, fp string, opts control.SSHSession) (*store.Session, error) {

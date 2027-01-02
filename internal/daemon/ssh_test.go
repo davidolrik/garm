@@ -1,9 +1,9 @@
 package daemon_test
 
 import (
+	"bufio"
 	"crypto/ed25519"
 	"crypto/rand"
-	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"golang.org/x/crypto/ssh"
+	"golang.org/x/crypto/ssh/agent"
 
 	"go.olrik.dev/garm/internal/config"
 	"go.olrik.dev/garm/internal/control"
@@ -65,21 +66,60 @@ func TestEmbeddedSSH(t *testing.T) {
 		t.Cleanup(func() { c.Close() })
 		return c
 	}
-	if _, err := dial().NewSession(); err == nil {
-		t.Fatal("shell channel accepted")
-	}
-	start := func(c *ssh.Client, want bool) {
+	// Everything a stock OpenSSH client sends: a command on a session channel
+	// creates the Garm session, Unix socket forwards carry the agent protocol.
+	run := func(c *ssh.Client, cmd string) (*ssh.Session, string, error) {
 		t.Helper()
-		payload, _ := json.Marshal(control.SSHSession{Name: "test"})
-		ok, msg, err := c.SendRequest(control.SSHSessionRequest, true, payload)
-		if err != nil || ok != want {
-			t.Fatalf("session request %t %s %v", ok, msg, err)
+		sess, err := c.NewSession()
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, err := sess.StdoutPipe()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = sess.Start(cmd); err != nil {
+			return sess, "", err
+		}
+		line, err := bufio.NewReader(out).ReadString('\n')
+		return sess, line, err
+	}
+	forward := func(c *ssh.Client, path string) (ssh.Channel, error) {
+		ch, reqs, err := c.OpenChannel("direct-streamlocal@openssh.com", ssh.Marshal(struct {
+			Path, Reserved string
+			Port           uint32
+		}{Path: path}))
+		if err == nil {
+			go ssh.DiscardRequests(reqs)
+		}
+		return ch, err
+	}
+	shell, err := dial().NewSession()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if shell.Shell() == nil {
+		t.Fatal("shell accepted")
+	}
+	if _, err := forward(dial(), control.SSHAgentPath); err == nil {
+		t.Fatal("agent forward accepted before a session")
+	}
+	for _, cmd := range []string{"true", "session", "session --name test --bogus", "session --name test extra"} {
+		if _, line, err := run(dial(), cmd); err == nil {
+			t.Fatalf("command %q answered %q", cmd, line)
 		}
 	}
-	start(dial(), false)
+	if phone.count() != 0 {
+		t.Fatal("invalid command reached approval")
+	}
+	if _, line, err := run(dial(), "session --name test"); err == nil {
+		t.Fatalf("denied session answered %q", line)
+	}
 	phone.set("once")
 	c := dial()
-	start(c, true)
+	if _, line, err := run(c, "session --name test"); err != nil || line != control.SSHReady+"\n" {
+		t.Fatalf("session command %q %v", line, err)
+	}
 	if phone.count() != 2 {
 		t.Fatal("session creation bypassed approval")
 	}
@@ -87,13 +127,28 @@ func TestEmbeddedSSH(t *testing.T) {
 	if len(ss) != 1 || ss[0].Owner != "david" || ss[0].Client != "marklar" || ss[0].Socket != "" {
 		t.Fatalf("bad session %+v", ss)
 	}
-	for _, kind := range []string{"session", "direct-tcpip", "direct-streamlocal@openssh.com"} {
+	for _, kind := range []string{"session", "direct-tcpip", "garm-agent"} {
 		if _, _, err := c.OpenChannel(kind, nil); err == nil {
 			t.Fatalf("accepted %s", kind)
 		}
 	}
+	if _, err := forward(c, "/run/garm/control.sock"); err == nil {
+		t.Fatal("forward to another socket accepted")
+	}
 	if ok, _, _ := c.SendRequest("tcpip-forward", true, nil); ok {
 		t.Fatal("allowed forwarding")
+	}
+	if ok, _, err := c.SendRequest("keepalive@openssh.com", true, nil); ok || err != nil {
+		t.Fatalf("keepalive %t %v", ok, err)
+	}
+	for range 2 {
+		ch, err := forward(c, control.SSHAgentPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err = agent.NewClient(ch).List(); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err = d.ChangeClient(u, "marklar", fp, true, "admin"); err != nil {
 		t.Fatal(err)

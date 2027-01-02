@@ -22,15 +22,15 @@ func loginCmd(args []string) error {
 	fs := flag.NewFlagSet("login", flag.ContinueOnError)
 	client := fs.String("client-key", "", "registered SSH private key")
 	agent := fs.String("agent", "", "agent label")
-	pin := fs.String("host-key", "", "expected Garm SSH host fingerprint")
 	host := fs.String("host", "", "remote Garm SSH host")
+	acceptNew := fs.Bool("accept-new-host-key", false, "trust SSH host keys seen for the first time without asking")
 	ttl := fs.String("ttl", "", "session lifetime")
 	keys := fs.String("keys", "", "comma-separated key names")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
 	if fs.NArg() != 0 || *agent == "" {
-		return errors.New("usage: garm login --agent NAME [--client-key FILE] [--host HOST[:PORT]] [--host-key SHA256:…] [--ttl 4h] [--keys a,b]")
+		return errors.New("usage: garm login --agent NAME [--client-key FILE] [--host HOST[:PORT]] [--accept-new-host-key] [--ttl 4h] [--keys a,b]")
 	}
 	if strings.HasPrefix(*host, "-") {
 		return errors.New("invalid Garm host")
@@ -59,7 +59,7 @@ func loginCmd(args []string) error {
 	opts := []string{"--client-key=" + *client, "--name", name, "--ttl=" + *ttl, "--keys=" + *keys, "--"}
 	opts = append(opts, cmd...)
 	if *host != "" {
-		return connectCmd(append([]string{*host, "--host-key=" + *pin}, opts...))
+		return connectCmd(append([]string{*host, fmt.Sprintf("--accept-new-host-key=%t", *acceptNew)}, opts...))
 	}
 	return runCmd(opts)
 }

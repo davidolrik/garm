@@ -11,6 +11,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"go.olrik.dev/garm/internal/audit"
+	"go.olrik.dev/garm/internal/control"
 	"go.olrik.dev/garm/internal/store"
 )
 
@@ -83,16 +84,30 @@ func (d *Daemon) serveClient(conn *net.UnixConn, g *gate) error {
 	defer server.Close()
 	go ssh.DiscardRequests(requests)
 	conn.SetDeadline(time.Time{})
-	serveChannels(g, chans)
+	serveChannels(g, chans, agentChannel)
 	return nil
 }
 
-func serveChannels(g *gate, chans <-chan ssh.NewChannel) {
+// agentChannel is how the garm client opens an agent connection on a
+// registered session socket.
+func agentChannel(ch ssh.NewChannel) bool { return ch.ChannelType() == "garm-agent" }
+
+// agentForward is how OpenSSH opens one: a Unix socket forward whose only
+// permitted destination is the session's agent.
+func agentForward(ch ssh.NewChannel) bool {
+	var dest struct {
+		Path, Reserved string
+		Port           uint32
+	}
+	return ch.ChannelType() == "direct-streamlocal@openssh.com" && ssh.Unmarshal(ch.ExtraData(), &dest) == nil && dest.Path == control.SSHAgentPath
+}
+
+func serveChannels(g *gate, chans <-chan ssh.NewChannel, isAgent func(ssh.NewChannel) bool) {
 	// Each local agent connection needs independent session-bind state and
 	// cancellation, even when several share one authenticated transport.
 	for ch := range chans {
-		if ch.ChannelType() != "garm-agent" {
-			ch.Reject(ssh.UnknownChannelType, "expected garm-agent")
+		if !isAgent(ch) {
+			ch.Reject(ssh.UnknownChannelType, "expected a Garm agent channel")
 			continue
 		}
 		stream, reqs, err := ch.Accept()

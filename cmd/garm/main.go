@@ -38,9 +38,9 @@ const usage = `garm — approval-gated SSH agent proxy
   garm session new --name N [--ttl 4h] [--keys a,b] [--replace]
   garm session list [--all]
   garm session revoke NAME | --all
-  garm login --agent NAME [--client-key FILE] [--host HOST[:PORT]] [--host-key SHA256:…] [--ttl 4h] [--keys a,b]   SSH forced command
+  garm login --agent NAME [--client-key FILE] [--host HOST[:PORT]] [--accept-new-host-key] [--ttl 4h] [--keys a,b]   SSH forced command
   garm run [--client-key FILE] [--name N] [--ttl 4h] [--keys a,b] -- CMD…   session for one command
-  garm connect HOST [--port 2222] [--host-key SHA256:…] --name N [--client-key FILE] [--ttl 4h] [-- CMD…]       use a remote garm over SSH
+  garm connect HOST [--port 2222] [--accept-new-host-key] --name N [--client-key FILE] [--ttl 4h] [-- CMD…]       use a remote garm over SSH
   garm clients list | add NAME FILE.pub | remove NAME [--user USER]
   garm hosts list | add HOST [-p PORT] | remove HOST
   garm keys list | new NAME | import NAME FILE | remove NAME
@@ -450,14 +450,14 @@ func connectCmd(args []string) error {
 	port := fs.Int("port", 0, "Garm SSH port (default 2222)")
 	fs.IntVar(port, "p", 0, "Garm SSH port")
 	known := fs.String("known-hosts", "", "SSH known_hosts file")
-	pin := fs.String("host-key", "", "expected Garm SSH host fingerprint")
+	acceptNew := fs.Bool("accept-new-host-key", false, "trust SSH host keys seen for the first time without asking")
 	before, cmdline := splitDash(args)
 	pos, err := parse(fs, before)
 	if err != nil {
 		return err
 	}
 	if len(pos) != 1 || *name == "" {
-		return errors.New("usage: garm connect HOST [--port 2222] [--host-key SHA256:…] --name N [--client-key FILE] [--ttl 4h] [-- CMD…]")
+		return errors.New("usage: garm connect HOST [--port 2222] [--accept-new-host-key] --name N [--client-key FILE] [--ttl 4h] [-- CMD…]")
 	}
 	host := pos[0]
 	if strings.HasPrefix(host, "-") {
@@ -466,7 +466,7 @@ func connectCmd(args []string) error {
 	if err := store.ValidName("session", *name); err != nil {
 		return err
 	}
-	return connectSSH(remoteOptions{host: host, identity: *client, port: *port, knownHosts: *known, pin: *pin}, *local, control.SSHSession{Name: *name, TTL: *ttl, Keys: splitKeys(*keys), Existing: *existing}, cmdline)
+	return connectSSH(remoteOptions{host: host, identity: *client, port: *port, knownHosts: *known, acceptNew: *acceptNew}, *local, control.SSHSession{Name: *name, TTL: *ttl, Keys: splitKeys(*keys), Existing: *existing}, cmdline)
 }
 
 // splitDash separates garm's own arguments from the command after "--".

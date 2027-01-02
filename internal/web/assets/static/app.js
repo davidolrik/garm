@@ -260,12 +260,12 @@
   const clientForm = document.getElementById('client-form');
   const connectDialog = document.getElementById('client-connect');
   function showConnect(name) {
-    const { port, pin } = clientForm.dataset;
+    const { port } = clientForm.dataset;
     if (!port) return;
     const host = location.hostname.replace(/^\[|\]$/g, '');
     const cmd = document.getElementById('client-connect-cmd');
     cmd.value = 'garm connect ' + host + (port === '2222' ? '' : ' --port ' + port) +
-      ' --host-key ' + pin + ' --name claude -- claude';
+      ' --name claude -- claude';
     document.getElementById('client-connect-name').textContent = name;
     connectDialog.querySelector('[data-action="client-connect-copy"]').textContent = 'Copy command';
     connectDialog.showModal();

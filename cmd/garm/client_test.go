@@ -11,6 +11,8 @@ import (
 	"os"
 
 	"path/filepath"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -97,7 +99,6 @@ action="allow"
 	t.Run("embedded SSH", func(t *testing.T) {
 		testutil.NeedTools(t, "ssh-add")
 		t.Setenv("HOME", testutil.ShortTemp(t))
-		t.Setenv("SSH_AUTH_SOCK", dir+"/unavailable")
 		owner, err := d.Store.AddUser("remote", store.RoleUser, -1)
 		if err != nil {
 			t.Fatal(err)
@@ -109,7 +110,66 @@ action="allow"
 		if _, err := d.CreateKey(owner, "remote-key", false, nil, "owner"); err != nil {
 			t.Fatal(err)
 		}
-		base := []string{addr, "--host-key", pin, "--client-key", dir + "/remote-id", "--name", "work", "--", "sh", "-ec", "ssh-add -l | grep remote-key & p=$!; ssh-add -l | grep remote-key; wait $p"}
+		hostSigner, _, err := clientKey(cfg.StateDir + "/ssh_host_ed25519_key")
+		if err != nil {
+			t.Fatal(err)
+		}
+		remoteSigner, _, err := clientKey(dir + "/remote-id")
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Only the registered client key may authenticate, on every hop. A
+		// personal agent named by the configuration or environment stays unused.
+		personal, err := net.Listen("unix", dir+"/personal")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer personal.Close()
+		var asked atomic.Int32
+		go func() {
+			for {
+				c, err := personal.Accept()
+				if err != nil {
+					return
+				}
+				asked.Add(1)
+				c.Close()
+			}
+		}()
+		t.Setenv("SSH_AUTH_SOCK", dir+"/personal")
+		jump := testutil.StartSSHD(t, dir, remoteSigner.PublicKey())
+		_, port, _ := net.SplitHostPort(addr)
+		known := dir + "/known"
+		lines := knownhosts.Line([]string{addr}, hostSigner.PublicKey()) + "\n" + knownhosts.Line([]string{jump.Addr}, jump.HostKey) + "\n"
+		if err := os.WriteFile(known, []byte(lines), 0600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(dir+"/ssh_config", []byte(`Host garm-jumped
+  HostName 127.0.0.1
+  Port `+port+`
+  ProxyJump hop@jump
+Host garm-direct
+  HostName 127.0.0.1
+  Port `+port+`
+Host garm-fresh
+  HostName 127.0.0.1
+  Port `+port+`
+  UserKnownHostsFile `+dir+`/fresh
+Host jump
+  HostName 127.0.0.1
+  Port `+jump.Port+`
+Host *
+  IdentityAgent `+dir+`/personal
+  ForwardAgent yes
+  UserKnownHostsFile `+known+`
+  GlobalKnownHostsFile /dev/null
+  StrictHostKeyChecking yes
+`), 0600); err != nil {
+			t.Fatal(err)
+		}
+		defer func(old []string) { sshConfigs = old }(sshConfigs)
+		sshConfigs = []string{dir + "/ssh_config"}
+		base := []string{"garm-direct", "--client-key", dir + "/remote-id", "--name", "work", "--", "sh", "-ec", "ssh-add -l | grep remote-key & p=$!; ssh-add -l | grep remote-key; wait $p"}
 		if err := connectCmd(base); err != nil {
 			t.Fatal(err)
 		}
@@ -124,49 +184,111 @@ action="allow"
 			t.Fatal("session survived disconnect")
 		}
 		waitEnd()
-		for _, i := range []int{2, 4} {
-			badArgs := append([]string(nil), base...)
-			if i == 2 {
-				badArgs[i] = bad
-			} else {
-				badArgs[i] = dir + "/wrong"
-			}
-			if err := connectCmd(badArgs); err == nil {
-				t.Fatal("accepted wrong key")
-			}
+		if len(jump.Logins()) != 0 {
+			t.Fatal("direct connection used the jump host")
 		}
-		hostSigner, _, err := clientKey(cfg.StateDir + "/ssh_host_ed25519_key")
-		if err != nil {
+		jumped := append([]string{"garm-jumped"}, base[1:]...)
+		if err := connectCmd(jumped); err != nil {
 			t.Fatal(err)
 		}
-		known := dir + "/known"
-		viaFile := append([]string(nil), base...)
-		viaFile[1], viaFile[2] = "--known-hosts", known
+		waitEnd()
+		if logins := jump.Logins(); len(logins) != 1 || logins[0] != "hop "+remoteFP {
+			t.Fatalf("jump logins %q", logins)
+		}
+		byPort := append([]string{"127.0.0.1", "--port", port}, base[1:]...)
+		if err := connectCmd(byPort); err != nil {
+			t.Fatal(err)
+		}
+		waitEnd()
+		byPort[0], byPort[1], byPort[2] = addr, "--socket", dir+"/chosen"
+		if err := connectCmd(byPort); err != nil {
+			t.Fatal(err)
+		}
+		waitEnd()
+		// ssh and the server explain a failure on standard error.
+		stderr := func(cmd func([]string) error, args []string) (string, error) {
+			t.Helper()
+			f, err := os.Create(dir + "/stderr")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer f.Close()
+			defer func(old *os.File) { os.Stderr = old }(os.Stderr)
+			os.Stderr = f
+			err = cmd(args)
+			said, _ := os.ReadFile(f.Name())
+			return string(said), err
+		}
+		fails := func(args []string, why string) {
+			t.Helper()
+			if said, err := stderr(connectCmd, args); err == nil || !strings.Contains(said, why) {
+				t.Fatalf("want failure saying %q, got %v saying %q", why, err, said)
+			}
+		}
+		badArgs := append([]string(nil), base...)
+		badArgs[2] = dir + "/wrong"
+		fails(badArgs, "Permission denied")
+		fails(append([]string{"garm-direct", "--existing"}, base[1:]...), "Garm session refused: no matching session for this client")
+		other := dir + "/other-known"
+		viaFile := append([]string{"garm-direct", "--known-hosts", other}, base[1:]...)
 		for i, k := range []ssh.PublicKey{hostSigner.PublicKey(), wrong.PublicKey()} {
-			if err := os.WriteFile(known, []byte(knownhosts.Line([]string{addr}, k)+"\n"), 0600); err != nil {
+			if err := os.WriteFile(other, []byte(knownhosts.Line([]string{addr}, k)+"\n"), 0600); err != nil {
 				t.Fatal(err)
 			}
-			err := connectCmd(viaFile)
-			if i == 0 && err != nil {
+			if i == 1 {
+				fails(viaFile, "Host key verification failed")
+			} else if err := connectCmd(viaFile); err != nil {
 				t.Fatal(err)
-			}
-			if i == 1 && err == nil {
-				t.Fatal("accepted changed daemon host key")
 			}
 			waitEnd()
 		}
 		t.Setenv("SSH_CONNECTION", "")
 		t.Setenv("SHELL", "/bin/sh")
 		t.Setenv("SSH_ORIGINAL_COMMAND", `test -S "$SSH_AUTH_SOCK" && ssh-add -l`)
-		if err := loginCmd([]string{"--agent", "codex", "--host", addr, "--host-key", pin, "--client-key", dir + "/id"}); err != nil {
+		// A host key ssh has never seen is refused, or saved when asked to.
+		// One that changed is refused either way.
+		fresh := append([]string{"garm-fresh"}, base[1:]...)
+		login := []string{"--agent", "codex", "--host", "garm-fresh", "--client-key", dir + "/id"}
+		accept := map[string]func() (string, error){
+			"connect": func() (string, error) {
+				return stderr(connectCmd, append([]string{"garm-fresh", "--accept-new-host-key"}, base[1:]...))
+			},
+			"login": func() (string, error) { return stderr(loginCmd, append(login, "--accept-new-host-key")) },
+		}
+		for name, run := range accept {
+			os.Remove(dir + "/fresh")
+			fails(fresh, "Host key verification failed")
+			if said, err := stderr(loginCmd, login); err == nil || !strings.Contains(said, "Host key verification failed") {
+				t.Fatalf("login to an unknown host: %v saying %q", err, said)
+			}
+			if said, err := run(); err != nil || !strings.Contains(said, "Permanently added") {
+				t.Fatalf("%s accepting a new host key: %v saying %q", name, err, said)
+			}
+			waitEnd()
+			if err := connectCmd(fresh); err != nil {
+				t.Fatalf("%s did not save the host key: %v", name, err)
+			}
+			waitEnd()
+			if err := os.WriteFile(dir+"/fresh", []byte(knownhosts.Line([]string{addr}, wrong.PublicKey())+"\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if said, err := run(); err == nil || !strings.Contains(said, "Host key verification failed") {
+				t.Fatalf("%s accepted a changed host key: %v saying %q", name, err, said)
+			}
+			waitEnd()
+		}
+		if err := loginCmd([]string{"--agent", "codex", "--host", "garm-direct", "--client-key", dir + "/id"}); err != nil {
 			t.Fatal(err)
 		}
 		waitEnd()
-		dest := append([]string{addr, "--host-key", pin, "--client-key", dir + "/id", "--name", "sign", "--", "ssh"}, args...)
+		dest := append([]string{"garm-direct", "--client-key", dir + "/id", "--name", "sign", "--", "ssh"}, args...)
 		if err := connectCmd(dest); err != nil {
 			t.Fatal(err)
 		}
 		waitEnd()
+		if n := asked.Load(); n != 0 {
+			t.Fatalf("personal agent consulted %d times", n)
+		}
 	})
 	resp, err := call(control.Request{Cmd: "session.new", Name: "locked", ClientFP: fp})
 	if err != nil {
