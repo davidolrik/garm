@@ -41,9 +41,20 @@ type User struct {
 	UID     int // Unix account; -1 = none
 	Handle  []byte
 	Created time.Time
+	// The profile is only for display. Name stays the identity everywhere else.
+	FullName string
+	Email    string
 }
 
 func (u *User) Admin() bool { return u != nil && u.Role == RoleAdmin }
+
+// DisplayName is the full name when the user has set one, else the username.
+func (u *User) DisplayName() string {
+	if u.FullName != "" {
+		return u.FullName
+	}
+	return u.Name
+}
 
 type Passkey struct {
 	ID      int64
@@ -109,7 +120,8 @@ CREATE TABLE IF NOT EXISTS host_keys (
 );
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE, role TEXT NOT NULL,
-  uid INTEGER UNIQUE, handle BLOB NOT NULL, created INTEGER NOT NULL);
+  uid INTEGER UNIQUE, handle BLOB NOT NULL, created INTEGER NOT NULL,
+  full_name TEXT NOT NULL DEFAULT '', email TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS passkeys (
   id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL, cred_id BLOB NOT NULL UNIQUE, data BLOB NOT NULL, created INTEGER NOT NULL);
@@ -155,6 +167,8 @@ func Open(path string) (*Store, error) {
 	}
 	// Older databases lack the column. The error for an existing one is expected.
 	db.Exec(`ALTER TABLE web_sessions ADD COLUMN cred_id BLOB`)
+	db.Exec(`ALTER TABLE users ADD COLUMN full_name TEXT NOT NULL DEFAULT ''`)
+	db.Exec(`ALTER TABLE users ADD COLUMN email TEXT NOT NULL DEFAULT ''`)
 	return &Store{db: db}, nil
 }
 
@@ -178,12 +192,12 @@ func NewToken() string {
 
 // ---- users
 
-const userCols = `id, name, role, COALESCE(uid, -1), handle, created`
+const userCols = `id, name, role, COALESCE(uid, -1), handle, created, full_name, email`
 
 func scanUser(r interface{ Scan(...any) error }) (*User, error) {
 	var u User
 	var c int64
-	if err := r.Scan(&u.ID, &u.Name, &u.Role, &u.UID, &u.Handle, &c); err != nil {
+	if err := r.Scan(&u.ID, &u.Name, &u.Role, &u.UID, &u.Handle, &c, &u.FullName, &u.Email); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, ErrNotFound
 		}

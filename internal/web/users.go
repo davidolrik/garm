@@ -11,12 +11,13 @@ import (
 
 type userRow struct {
 	Name, Role, Version           string
+	FullName, Email               string
 	UID, Passkeys, Sessions, Keys int
 	Self                          bool
 }
 
 func userVersion(u *store.User) string {
-	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%x/%s/%d", u.Handle, u.Role, u.UID))))
+	return fmt.Sprintf("%x", sha256.Sum256([]byte(fmt.Sprintf("%x/%s/%d/%q/%q", u.Handle, u.Role, u.UID, u.FullName, u.Email))))
 }
 
 func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
@@ -34,7 +35,7 @@ func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 			fail(w, 500, "Could not load user details.")
 			return
 		}
-		rows = append(rows, userRow{Name: u.Name, Role: u.Role, UID: u.UID, Version: userVersion(u), Passkeys: len(passkeys), Sessions: len(sessions), Keys: len(keys), Self: u.ID == userOf(r).ID})
+		rows = append(rows, userRow{Name: u.Name, FullName: u.FullName, Email: u.Email, Role: u.Role, UID: u.UID, Version: userVersion(u), Passkeys: len(passkeys), Sessions: len(sessions), Keys: len(keys), Self: u.ID == userOf(r).ID})
 	}
 	s.page(w, r, "users", map[string]any{"Users": rows})
 }
@@ -42,6 +43,7 @@ func (s *Server) usersPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) userBegin(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Action, Name, Role, Version string
+		FullName, Email             string
 		UID                         *int
 	}
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
@@ -75,10 +77,16 @@ func (s *Server) userBegin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var profile store.Profile
 	switch body.Action {
 	case "add", "edit":
 		if body.Role != store.RoleUser && body.Role != store.RoleAdmin {
 			fail(w, 400, "Choose a role.")
+			return
+		}
+		var err error
+		if profile, err = store.ValidProfile(body.FullName, body.Email); err != nil {
+			fail(w, 400, err.Error())
 			return
 		}
 		if body.Action == "add" {
@@ -104,7 +112,7 @@ func (s *Server) userBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.adminBegin(w, r, adminChange{"users", func(by string, _ []byte, result map[string]any) error {
-		link, err := s.backend.ChangeUser(body.Action, target, body.Role, uid, by)
+		link, err := s.backend.ChangeUser(body.Action, target, body.Role, uid, profile, by)
 		if link != "" {
 			result["link"] = link
 		}

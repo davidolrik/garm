@@ -2,9 +2,33 @@ package store
 
 import (
 	"errors"
+	"net/mail"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
+
+// Profile is how an account shows. Both fields are optional.
+type Profile struct {
+	FullName, Email string
+}
+
+// ValidProfile trims a profile and checks that it holds a short single-line
+// name and a bare email address.
+func ValidProfile(fullName, email string) (Profile, error) {
+	p := Profile{strings.TrimSpace(fullName), strings.TrimSpace(email)}
+	if utf8.RuneCountInString(p.FullName) > 80 || strings.ContainsFunc(p.FullName, unicode.IsControl) {
+		return Profile{}, errors.New("Enter a name of at most 80 characters.")
+	}
+	if p.Email != "" {
+		// "Name <address>" parses too, but is not a bare address.
+		if a, err := mail.ParseAddress(p.Email); err != nil || a.Address != p.Email || len(p.Email) > 254 {
+			return Profile{}, errors.New("Enter a valid email address.")
+		}
+	}
+	return p, nil
+}
 
 // A role change invalidates outstanding enrolment links and web sign-ins.
 // An old invitation must never confer a newly elevated role.
@@ -57,4 +81,17 @@ func (s *Store) ReplaceFirstInvite(id int64) (string, error) {
 		return "", errors.New("this account already has a passkey")
 	}
 	return token, tx.Commit()
+}
+
+// SetProfile stores what the account shows as. It grants nothing, so unlike a
+// role change it leaves enrolment links and sign-ins alone.
+func (s *Store) SetProfile(id int64, fullName, email string) error {
+	res, err := s.db.Exec("UPDATE users SET full_name=?,email=? WHERE id=?", fullName, email, id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return ErrNotFound
+	}
+	return nil
 }

@@ -1,6 +1,8 @@
 {{define "content"}}{{template "live" .}}{{end}}
 {{define "live"}}
 <h1>Settings</h1>
+<div class="sections">
+<a class="card row" href="/notifications"><strong>Notifications</strong><span class="muted">Manage ›</span></a>
 <a class="card row" href="/keys"><strong>SSH keys</strong><span class="muted">Manage ›</span></a>
 {{if .User.Admin}}
 <a class="card row" href="/users"><strong>Users</strong><span class="muted">Manage ›</span></a>
@@ -9,23 +11,22 @@
 <a class="card row" href="/hosts"><strong>SSH host keys</strong><span class="muted">Manage ›</span></a>
 {{end}}
 <section class="card">
-  <h2>Notifications</h2>
-  <p class="muted" id="push-state" data-subs="{{.Subs}}">Checking…</p>
-  <p class="muted small">On iPhone, add Garm to the Home Screen first (Share → Add to Home Screen), then open it from there.</p>
-  <div class="row gap">
-    <button class="btn primary" data-action="push-enable">Enable on this device</button>
-    <button class="btn" data-action="push-test">Send a test</button>
-  </div>
-</section>
-<section class="card">
   <div class="row"><h2>Passkeys</h2><a class="btn" href="/passkeys">Manage ›</a></div>
   <ul class="plain">
     {{range .Passkeys}}<li>{{.Name}} <span class="muted">· added {{day .Created}} · #{{.ID}}</span></li>{{end}}
   </ul>
 </section>
+</div>
 <section class="card">
-  <h2>Signed in as {{.User.Name}}</h2>
-  <p class="muted">{{.User.Role}}</p>
-  <form method="post" action="/logout"><button class="btn">Sign out</button></form>
+  <div class="row gap profile-head">
+    <img class="avatar" src="{{avatar .User}}" alt="" width="56" height="56">
+    <h2>Signed in as {{.User.Name}} <span class="tag">{{.User.Role}}</span></h2>
+  </div>
+  <form id="profile-form" method="post" action="/profile">
+    <label class="field">Name<input name="fullName" value="{{.User.FullName}}" maxlength="80" autocomplete="name" placeholder="{{.User.Name}}"></label>
+    <label class="field">Email<input name="email" type="email" value="{{.User.Email}}" maxlength="254" autocomplete="email" autocapitalize="none" spellcheck="false"></label>
+    <p class="muted small">The email finds your Gravatar picture. Garm fetches it for you, so Gravatar never sees your browser.</p>
+    <button class="btn primary">Save</button>
+  </form>
 </section>
 {{end}}

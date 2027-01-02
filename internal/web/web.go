@@ -43,7 +43,7 @@ type Backend interface {
 	SSHInfo() (string, string)
 	ChangeClient(*store.User, string, string, bool, string) error
 	EnrollLink(*store.User) (string, error)
-	ChangeUser(string, *store.User, string, int, string) (string, error)
+	ChangeUser(string, *store.User, string, int, store.Profile, string) (string, error)
 	CreateKey(*store.User, string, bool, []byte, string) (control.KeyInfo, error)
 	DeleteKey(*store.User, string, string, string) error
 	Policy() *policy.Policy
@@ -67,9 +67,11 @@ type Server struct {
 
 	vapidPub, vapidPriv string
 	pushClient          httpDoer
+	avatarClient        httpDoer
 
 	mu        sync.Mutex
 	ceremony  map[string]ceremony // short-lived WebAuthn state, by random ID
+	avatars   map[string]avatar   // Gravatar answers, by address hash
 	certMu    sync.RWMutex
 	cert      *tls.Certificate
 	httpSrvs  []*http.Server
@@ -98,7 +100,7 @@ func New(cfg *config.Config, st *store.Store, br *approval.Broker, al *audit.Log
 		return nil, fmt.Errorf("webauthn: %w", err)
 	}
 	s := &Server{cfg: cfg, store: st, broker: br, audit: al, backend: be, log: log, wa: wa,
-		ceremony: map[string]ceremony{}, secure: strings.HasPrefix(cfg.Web.Origin, "https://")}
+		ceremony: map[string]ceremony{}, avatars: map[string]avatar{}, avatarClient: &http.Client{Timeout: 5 * time.Second}, secure: strings.HasPrefix(cfg.Web.Origin, "https://")}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -212,6 +214,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/passkeys/begin", s.authed(s.passkeyBegin))
 	mux.HandleFunc("POST /api/passkeys/finish", s.authed(s.adminFinish("passkeys")))
 	mux.HandleFunc("GET /settings", s.authed(s.settingsPage))
+	mux.HandleFunc("POST /profile", s.authed(s.saveProfile))
+	mux.HandleFunc("GET /avatar", s.authed(s.serveAvatar))
+	mux.HandleFunc("GET /notifications", s.authed(s.notificationsPage))
 	mux.HandleFunc("GET /events", s.authed(s.events))
 	mux.HandleFunc("GET /api/push/key", s.authed(s.pushKey))
 	mux.HandleFunc("POST /api/push/subscribe", s.authed(s.pushSubscribe))

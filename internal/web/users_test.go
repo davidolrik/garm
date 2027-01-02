@@ -84,10 +84,10 @@ func TestWebUsers(t *testing.T) {
 	if code, _, _ := st.do("POST", begin, a.cookie, map[string]any{"action": "remove", "name": "admin", "version": userVersion(admin)}); code != 403 {
 		t.Fatal("self-removal accepted")
 	}
-	if _, err := st.d.ChangeUser("edit", admin, "user", -1, "admin"); err == nil {
+	if _, err := st.d.ChangeUser("edit", admin, "user", -1, store.Profile{}, "admin"); err == nil {
 		t.Fatal("last admin demoted")
 	}
-	if _, err := st.d.ChangeUser("invite", user, "", -1, "admin"); err == nil {
+	if _, err := st.d.ChangeUser("invite", user, "", -1, store.Profile{}, "admin"); err == nil {
 		t.Fatal("issued first invite for enrolled account")
 	}
 	_, socket, err := st.d.NewSession(u, "work", nil, time.Hour)

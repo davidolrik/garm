@@ -11,7 +11,7 @@ import (
 
 // ChangeUser serializes account changes with session creation. For existing
 // accounts the caller supplies the snapshot that was shown before approval.
-func (d *Daemon) ChangeUser(action string, target *store.User, role string, uid int, by string) (string, error) {
+func (d *Daemon) ChangeUser(action string, target *store.User, role string, uid int, profile store.Profile, by string) (string, error) {
 	d.usersMu.Lock()
 	defer d.usersMu.Unlock()
 	if action == "add" || action == "edit" {
@@ -21,10 +21,15 @@ func (d *Daemon) ChangeUser(action string, target *store.User, role string, uid 
 		if uid < -1 || int64(uid) > 4294967294 {
 			return "", errors.New("invalid Unix UID")
 		}
+		var err error
+		if profile, err = store.ValidProfile(profile.FullName, profile.Email); err != nil {
+			return "", err
+		}
 	}
 	if action != "add" {
 		current, err := d.Store.UserByName(target.Name)
-		if err != nil || !bytes.Equal(current.Handle, target.Handle) || current.Role != target.Role || current.UID != target.UID {
+		if err != nil || !bytes.Equal(current.Handle, target.Handle) || current.Role != target.Role || current.UID != target.UID ||
+			current.FullName != target.FullName || current.Email != target.Email {
 			return "", errors.New("account changed. Reload and try again")
 		}
 		if target.Admin() && (action == "remove" || action == "edit" && role != store.RoleAdmin) {
@@ -43,6 +48,12 @@ func (d *Daemon) ChangeUser(action string, target *store.User, role string, uid 
 		u, err := d.Store.AddUser(target.Name, role, uid)
 		if err != nil {
 			return "", err
+		}
+		if profile != (store.Profile{}) {
+			if err := d.Store.SetProfile(u.ID, profile.FullName, profile.Email); err != nil {
+				d.Store.RemoveUser(u.ID)
+				return "", err
+			}
 		}
 		detail = fmt.Sprintf("add user as %s, uid %d", role, uid)
 		if d.Cfg.Web.Origin != "" {
@@ -74,6 +85,12 @@ func (d *Daemon) ChangeUser(action string, target *store.User, role string, uid 
 				return "", err
 			}
 			detail = fmt.Sprintf("change user from %s (uid %d) to %s (uid %d)", target.Role, target.UID, role, uid)
+			if profile != (store.Profile{FullName: target.FullName, Email: target.Email}) {
+				if err := d.Store.SetProfile(target.ID, profile.FullName, profile.Email); err != nil {
+					return "", err
+				}
+				detail += ", profile changed"
+			}
 		}
 		reason := "Unix UID changed"
 		if action == "remove" {

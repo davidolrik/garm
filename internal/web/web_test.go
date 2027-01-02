@@ -571,6 +571,7 @@ func TestTabBar(t *testing.T) {
 		t.Fatal("signed-in page has no tab bar")
 	}
 	nav, _, _ = strings.Cut(nav, "</nav>")
+	nav, _, _ = strings.Cut(nav, `<div class="sub">`)
 	tabs := strings.Split(nav, "<a ")[1:]
 	labels := []string{"Pending", "Sessions", "Log", "Settings"}
 	if len(tabs) != len(labels) {
@@ -595,6 +596,138 @@ func TestTabBar(t *testing.T) {
 	} {
 		if !strings.Contains(string(css), want) {
 			t.Errorf("stylesheet lacks %q", want)
+		}
+	}
+}
+
+func TestDesktopLayout(t *testing.T) {
+	st := newSite(t)
+	code, body, _ := st.do("GET", "/static/style.css", "", nil)
+	if code != 200 {
+		t.Fatalf("stylesheet answered %d", code)
+	}
+
+	// Wide screens get their own rules, below the phone rules they override.
+	phone, desktop, ok := strings.Cut(string(body), "@media (min-width: 720px) {")
+	if !ok {
+		t.Fatal("stylesheet has no desktop layout")
+	}
+	if !strings.Contains(phone, ".tabs {") {
+		t.Error("desktop layout comes before the tab bar rules it overrides")
+	}
+
+	// The tab bar becomes a sidebar that stays clear of the screen edge, and
+	// only on pages that have one: signed-out pages keep their centered column.
+	for _, want := range []string{
+		"--sidebar: calc(220px + env(safe-area-inset-left));",
+		"body:has(.tabs) { padding: 0 0 0 var(--sidebar); }",
+		"body:has(.tabs) .top {",
+		".tabs { top: calc(62px + env(safe-area-inset-top)); right: auto; width: var(--sidebar);",
+		".tabs a { flex: none; flex-direction: row;",
+		// On a short window the links scroll between the brand and the name.
+		"bottom: calc(64px + env(safe-area-inset-bottom)); overflow-y: auto;",
+		".tabs .sub { display: flex; flex: none;",
+	} {
+		if !strings.Contains(desktop, want) {
+			t.Errorf("desktop layout lacks %q", want)
+		}
+	}
+}
+
+func TestHeroImage(t *testing.T) {
+	st := newSite(t)
+	david, _ := st.d.Store.AddUser("david", store.RoleAdmin, -1)
+	p := st.enroll(david)
+	const hero = `<img class="hero" src="/static/garm.webp"`
+
+	// The sign-in page shows the image, so it loads without a session.
+	code, _, hdr := st.do("GET", "/static/garm.webp", "", nil)
+	if code != 200 || hdr.Get("Content-Type") != "image/webp" {
+		t.Fatalf("hero image answered %d %q", code, hdr.Get("Content-Type"))
+	}
+	// There the image carries the name, so it stands in for a heading.
+	_, login, _ := st.do("GET", "/login", "", nil)
+	if !strings.Contains(string(login), hero+` alt="Garm"`) {
+		t.Error("sign-in page lacks the named hero image")
+	}
+	if strings.Contains(string(login), "<h1>") {
+		t.Error("sign-in page repeats the name in a heading")
+	}
+
+	// The pending page shows it only while nothing is waiting.
+	if _, body, _ := st.do("GET", "/", p.cookie, nil); !strings.Contains(string(body), hero) {
+		t.Error("empty pending page lacks the hero image")
+	}
+	st.ask(signReq("david"), "")
+	if _, body, _ := st.do("GET", "/", p.cookie, nil); strings.Contains(string(body), hero) {
+		t.Error("pending page shows the hero image above waiting requests")
+	}
+}
+
+func TestSidebarSettingsLinks(t *testing.T) {
+	st := newSite(t)
+	david, _ := st.d.Store.AddUser("david", store.RoleAdmin, -1)
+	erik, _ := st.d.Store.AddUser("erik", store.RoleUser, -1)
+	admin, user := st.enroll(david), st.enroll(erik)
+
+	// sub returns the links listed under the Settings tab.
+	sub := func(path, cookie string) string {
+		t.Helper()
+		_, body, _ := st.do("GET", path, cookie, nil)
+		_, links, ok := strings.Cut(string(body), `<div class="sub">`)
+		if !ok {
+			t.Fatalf("%s lists no settings pages in the navigation", path)
+		}
+		links, _, _ = strings.Cut(links, "</div>")
+		return links
+	}
+
+	// Everyone gets their own pages, admins also the ones that manage Garm.
+	own := []string{`<a href="/notifications">Notifications</a>`, `<a href="/keys">SSH keys</a>`, `<a href="/passkeys">Passkeys</a>`}
+	manage := []string{
+		`<a href="/users">Users</a>`, `<a href="/clients">Registered clients</a>`,
+		`<a href="/rules">Rules</a>`, `<a href="/hosts">SSH host keys</a>`,
+	}
+	links := sub("/", admin.cookie)
+	for _, want := range append(own, manage...) {
+		if !strings.Contains(links, want) {
+			t.Errorf("admin navigation lacks %s", want)
+		}
+	}
+	links = sub("/", user.cookie)
+	for _, want := range own {
+		if !strings.Contains(links, want) {
+			t.Errorf("user navigation lacks %s", want)
+		}
+	}
+	for _, hidden := range manage {
+		if strings.Contains(links, hidden) {
+			t.Errorf("user navigation offers %s", hidden)
+		}
+	}
+
+	// The open page is marked, and only that one.
+	links = sub("/rules", admin.cookie)
+	if !strings.Contains(links, `<a href="/rules" class="on">Rules</a>`) || strings.Count(links, `class="on"`) != 1 {
+		t.Errorf("rules page marks the wrong link: %s", links)
+	}
+
+	// The links belong to the sidebar: the phone tab bar leaves them out.
+	_, css, _ := st.do("GET", "/static/style.css", "", nil)
+	phone, desktop, _ := strings.Cut(string(css), "@media (min-width: 720px) {")
+	if !strings.Contains(phone, ".tabs .sub { display: none; }") {
+		t.Error("phone tab bar shows the settings pages")
+	}
+	if !strings.Contains(desktop, ".tabs .sub { display: flex;") {
+		t.Error("sidebar hides the settings pages")
+	}
+
+	// A short window scrolls the sidebar, so the script brings the open page's
+	// link into view.
+	_, js, _ := st.do("GET", "/static/app.js", "", nil)
+	for _, want := range []string{"document.querySelector('.tabs .sub .on')", "scrollIntoView({ block: 'nearest' })"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("script lacks %q", want)
 		}
 	}
 }

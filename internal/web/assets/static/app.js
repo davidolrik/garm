@@ -211,6 +211,8 @@
     userForm.dataset.version = user?.version || '';
     f.username.value = user?.name || '';
     f.username.readOnly = !!user;
+    f.fullName.value = user?.fullName || '';
+    f.email.value = user?.email || '';
     f.role.value = user?.role || 'user';
     f.role.disabled = user?.self === 'true';
     f.uid.value = user && user.uid !== '-1' ? user.uid : '';
@@ -344,6 +346,7 @@
       const f = userForm.elements;
       const version = userForm.dataset.version;
       const body = { action: version ? 'edit' : 'add', version, name: f.username.value.trim(),
+        fullName: f.fullName.value, email: f.email.value,
         role: f.role.value, uid: f.uid.value === '' ? null : f.uid.valueAsNumber };
       userError.hidden = true;
       userForm.inert = true;
@@ -538,7 +541,7 @@
           const id = clientForm ? 'client-list' : passkeyDialog ? 'passkey-list' : review ? 'host-list' : keyForm ? 'key-list' : 'user-list';
           const list = page.getElementById(id);
           if (list) document.getElementById(id).replaceWith(list);
-        } else if (!editor && !document.querySelector('[data-action]:disabled')) {
+        } else if (!editor && !document.querySelector('[data-action]:disabled') && !document.querySelector('#profile-form.dirty')) {
           live.innerHTML = html;
         }
         const n = +r.headers.get('X-Pending') || 0;
@@ -547,7 +550,7 @@
         if (navigator.setAppBadge) (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(() => {});
         tick();
         sweep();
-        if (document.body.dataset.page === 'settings') pushState();
+        if (document.body.dataset.page === 'notifications') pushState();
       }
     } catch (_) {
     } finally {
@@ -586,6 +589,24 @@
       ? 'This device receives a notification for each request.'
       : (+el.dataset.subs ? 'Enabled on ' + el.dataset.subs + ' other device(s), not this one.' : 'Not enabled yet. Without it, requests only show on the Pending page.');
   }
+
+  // ---- profile and user menu
+  // A live update must not wipe a half-typed profile.
+  document.addEventListener('input', (e) => {
+    const form = e.target.closest('#profile-form');
+    if (form) form.classList.add('dirty');
+  });
+  const who = document.querySelector('.who');
+  if (who) {
+    document.addEventListener('click', (e) => { if (!who.contains(e.target)) who.open = false; });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') who.open = false; });
+  }
+
+  // ---- sidebar
+  // A short window scrolls the sidebar, which can leave the open settings page
+  // out of view. Hidden links, as in the phone tab bar, are left alone.
+  const current = document.querySelector('.tabs .sub .on');
+  if (current) current.scrollIntoView({ block: 'nearest' });
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').then(pushState, () => {});
   sweep();

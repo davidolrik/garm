@@ -401,7 +401,7 @@ func (cc *ctlConn) dispatch(req control.Request) (*control.Response, error) {
 		if err := cc.confirm(fmt.Sprintf("Add user %q (%s)", req.Name, role), fmt.Sprintf("Unix uid %d", uid)); err != nil {
 			return nil, err
 		}
-		link, err := d.ChangeUser("add", &store.User{Name: req.Name}, role, uid, cc.who())
+		link, err := d.ChangeUser("add", &store.User{Name: req.Name}, role, uid, store.Profile{}, cc.who())
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +439,7 @@ func (cc *ctlConn) dispatch(req control.Request) (*control.Response, error) {
 		if err := cc.confirm(fmt.Sprintf("Remove user %q", u.Name), "Their sessions are revoked and their keys deleted"); err != nil {
 			return nil, err
 		}
-		if _, err := d.ChangeUser("remove", u, "", -1, cc.who()); err != nil {
+		if _, err := d.ChangeUser("remove", u, "", -1, store.Profile{}, cc.who()); err != nil {
 			return nil, err
 		}
 		return &control.Response{Message: "removed user " + u.Name}, nil

@@ -52,11 +52,12 @@ var funcs = template.FuncMap{
 	"clock":          func(t time.Time) string { return t.Local().Format("15:04:05") },
 	"day":            func(t time.Time) string { return t.Local().Format("2 Jan") },
 	"secs":           func(ms int64) string { return fmt.Sprintf("%.1fs", float64(ms)/1000) },
+	"avatar":         avatarURL,
 }
 
 func (s *Server) loadTemplates() error {
 	s.pages = map[string]*template.Template{}
-	for _, name := range []string{"login", "enroll", "pending", "request", "sessions", "log", "settings", "hosts", "rules", "keys", "users", "passkeys", "clients"} {
+	for _, name := range []string{"login", "enroll", "pending", "request", "sessions", "log", "settings", "notifications", "hosts", "rules", "keys", "users", "passkeys", "clients"} {
 		t, err := template.New("layout.html").Funcs(funcs).ParseFS(assets,
 			"assets/templates/layout.html", "assets/templates/"+name+".html")
 		if err != nil {
@@ -85,6 +86,10 @@ func (s *Server) render(w http.ResponseWriter, page string, data map[string]any)
 }
 
 func (s *Server) page(w http.ResponseWriter, r *http.Request, page string, data map[string]any) {
+	// With no-referrer, browsers send Origin: null on the logout form POST in
+	// the user menu. Keep the origin for same-origin submissions without
+	// leaking it off-site.
+	w.Header().Set("Referrer-Policy", "same-origin")
 	u := userOf(r)
 	data["User"] = u
 	data["PendingCount"] = len(s.broker.List(u.Name))
@@ -276,13 +281,13 @@ func (s *Server) logPage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) settingsPage(w http.ResponseWriter, r *http.Request) {
-	// With no-referrer, browsers send Origin: null on the logout form POST.
-	// Keep the origin for same-origin submissions without leaking it off-site.
-	w.Header().Set("Referrer-Policy", "same-origin")
-	u := userOf(r)
-	pks, _ := s.store.Passkeys(u.ID)
-	subs, _ := s.store.PushSubs(u.ID)
-	s.page(w, r, "settings", map[string]any{"Passkeys": pks, "Subs": len(subs)})
+	pks, _ := s.store.Passkeys(userOf(r).ID)
+	s.page(w, r, "settings", map[string]any{"Passkeys": pks})
+}
+
+func (s *Server) notificationsPage(w http.ResponseWriter, r *http.Request) {
+	subs, _ := s.store.PushSubs(userOf(r).ID)
+	s.page(w, r, "notifications", map[string]any{"Subs": len(subs)})
 }
 
 // events is the live channel: one "change" event whenever anything a page
