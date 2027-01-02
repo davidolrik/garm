@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"reflect"
 	"testing"
+	"time"
 
 	"go.olrik.dev/garm/internal/procinfo"
 )
@@ -16,7 +17,16 @@ func TestArgs(t *testing.T) {
 		t.Skip("cannot start sleep:", err)
 	}
 	defer func() { cmd.Process.Kill(); cmd.Wait() }()
-	if got := procinfo.Args(cmd.Process.Pid); !reflect.DeepEqual(got, []string{"sleep", "30", "31"}) {
+	// Start returns as soon as the new program is being loaded, which on Linux
+	// can be before its arguments are in place. Give it a moment.
+	var got []string
+	for range 200 {
+		if got = procinfo.Args(cmd.Process.Pid); len(got) > 0 {
+			break
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	if !reflect.DeepEqual(got, []string{"sleep", "30", "31"}) {
 		t.Errorf("Args of sleep = %q", got)
 	}
 	if got := procinfo.Args(os.Getpid()); len(got) == 0 || got[0] != os.Args[0] {
